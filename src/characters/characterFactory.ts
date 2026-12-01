@@ -40,7 +40,7 @@ export async function preloadFaces(): Promise<void> {
       (def) =>
         new Promise<void>((resolve) => {
           loader.load(
-            `/portraits/${def.id}-head.webp`,
+            `${import.meta.env.BASE_URL}portraits/${def.id}-head.webp`,
             (tex) => {
               tex.colorSpace = THREE.SRGBColorSpace;
               tex.anisotropy = 4;

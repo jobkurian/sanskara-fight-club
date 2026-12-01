@@ -169,7 +169,7 @@ export class UI {
           <div class="bindi"></div>
           <div class="body-shape"></div>
           ${def.palette.vest ? '<div class="vest-shape"></div>' : ''}
-          <img class="avatar-img" src="/portraits/${def.id}-roster.webp" alt="${def.name}" loading="lazy" />
+          <img class="avatar-img" src="${import.meta.env.BASE_URL}portraits/${def.id}-roster.webp" alt="${def.name}" loading="lazy" />
         </div>
         <div class="card-name">${def.name}</div>
         <div class="card-tag">${def.tag}</div>
@@ -220,8 +220,8 @@ export class UI {
     const [a, b] = match.fighters;
     this.p1name.textContent = a.def.name;
     this.p2name.textContent = b.def.name;
-    this.p1portrait.src = `/portraits/${a.def.id}-card.webp`;
-    this.p2portrait.src = `/portraits/${b.def.id}-card.webp`;
+    this.p1portrait.src = `${import.meta.env.BASE_URL}portraits/${a.def.id}-card.webp`;
+    this.p2portrait.src = `${import.meta.env.BASE_URL}portraits/${b.def.id}-card.webp`;
     this.p1ready.textContent = `${a.def.power.name} READY \u00b7 L`;
     this.p2ready.textContent = `${b.def.power.name} READY`;
     const rightHud = document.querySelector('.fighter-hud.right');

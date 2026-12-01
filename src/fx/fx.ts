@@ -299,27 +299,28 @@ export class FX {
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const fontSize = message.length > 16 ? 78 : message.length > 10 ? 96 : 128;
+      const fontSize = message.length > 18 ? 64 : message.length > 12 ? 82 : 114;
       ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const maxW = canvas.width - 96;
 
       // 3D drop-shadow / extrusion layers
-      for (let d = 10; d >= 1; d--) {
-        ctx.fillStyle = d > 6 ? '#140c0a' : strokeHex;
-        ctx.fillText(message, canvas.width / 2 + d * 1.6, canvas.height / 2 + d * 1.6);
+      for (let d = 8; d >= 1; d--) {
+        ctx.fillStyle = d > 5 ? '#140c0a' : strokeHex;
+        ctx.fillText(message, canvas.width / 2 + d * 1.4, canvas.height / 2 + d * 1.4, maxW);
       }
 
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 12;
       ctx.strokeStyle = strokeHex;
-      ctx.strokeText(message, canvas.width / 2, canvas.height / 2);
+      ctx.strokeText(message, canvas.width / 2, canvas.height / 2, maxW);
 
       const grad = ctx.createLinearGradient(0, 40, 0, 216);
       grad.addColorStop(0, '#ffffff');
       grad.addColorStop(0.35, colorHex);
       grad.addColorStop(1, colorHex);
       ctx.fillStyle = grad;
-      ctx.fillText(message, canvas.width / 2, canvas.height / 2);
+      ctx.fillText(message, canvas.width / 2, canvas.height / 2, maxW);
     }
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;

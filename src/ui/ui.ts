@@ -58,8 +58,8 @@ export class UI {
   private readonly p2kz = el('p2kz');
   private readonly p1kzBar = el('p1kzBar');
   private readonly p2kzBar = el('p2kzBar');
-  private readonly p1kzVal = el('p1kzVal');
-  private readonly p2kzVal = el('p2kzVal');
+  private readonly p1kzText = el('p1kzText');
+  private readonly p2kzText = el('p2kzText');
   private readonly p1ready = el('p1ready');
   private readonly p2ready = el('p2ready');
   private readonly comboLeft = el('comboLeft');
@@ -273,13 +273,13 @@ export class UI {
     const [a, b] = match.fighters;
     this.setHealth(this.p1hp, this.p1hpGhost, a.hp / a.maxHp);
     this.setHealth(this.p2hp, this.p2hpGhost, b.hp / b.maxHp);
-    this.setKazhap(this.p1kz, a.kazhap / 100);
-    this.setKazhap(this.p2kz, b.kazhap / 100);
-    this.p1kzVal.textContent = String(Math.floor(a.kazhap));
-    this.p2kzVal.textContent = String(Math.floor(b.kazhap));
+    this.setKazhap(this.p1kz, a.kazhap / a.maxKazhap);
+    this.setKazhap(this.p2kz, b.kazhap / b.maxKazhap);
+    this.p1kzText.textContent = `KAZHAP ${Math.floor(a.kazhap)}/${a.maxKazhap}`;
+    this.p2kzText.textContent = `KAZHAP ${Math.floor(b.kazhap)}/${b.maxKazhap}`;
 
-    const full0 = a.kazhap >= 100;
-    const full1 = b.kazhap >= 100;
+    const full0 = a.kazhap >= a.maxKazhap;
+    const full1 = b.kazhap >= b.maxKazhap;
     this.p1kzBar.classList.toggle('depleted', a.kazhap < 5);
     this.p2kzBar.classList.toggle('depleted', b.kazhap < 5);
     if (full0 !== this.lastFull[0]) {

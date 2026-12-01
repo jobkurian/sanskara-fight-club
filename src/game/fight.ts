@@ -7,7 +7,7 @@ export const ARENA_HALF = 4.5;
 export const BODY_RADIUS = 0.62;
 export const KAZHAP_REGEN = 1.5;
 export const MATCH_TIME = 99;
-export const COMBO_WINDOW_TIME = 1.35;
+export const COMBO_WINDOW_TIME = 2.0;
 export const DODGE_DURATION = 0.36;
 export const DODGE_IFRAMES = 0.24;
 export const DODGE_COOLDOWN = 0.65;
@@ -36,6 +36,7 @@ export interface Fighter {
   hp: number;
   maxHp: number;
   kazhap: number;
+  maxKazhap: number;
   state: FighterState;
   t: number;
   attack: AttackDef | null;
@@ -55,6 +56,8 @@ export interface Fighter {
   comboCount: number;
   comboTimer: number;
   comboHistory: ('punch' | 'kick')[];
+  bufferedAttack: 'punch' | 'kick' | null;
+  bufferTimer: number;
   prev: InputState;
 }
 
@@ -76,6 +79,8 @@ export type MatchEvent =
   | { type: 'super-hit'; by: 0 | 1; power: CharacterDef['power']; hit: boolean }
   | { type: 'stun'; by: 0 | 1; duration: number }
   | { type: 'jump'; by: 0 | 1 }
+  | { type: 'dodge'; by: 0 | 1 }
+  | { type: 'whiff'; by: 0 | 1 }
   | { type: 'ko'; winner: 0 | 1 }
   | { type: 'end'; winner: 0 | 1; reason: 'ko' | 'time' };
 
@@ -96,6 +101,7 @@ export function createFighter(def: CharacterDef, side: 0 | 1): Fighter {
     hp: def.hp,
     maxHp: def.hp,
     kazhap: 0,
+    maxKazhap: def.power.cost,
     state: 'idle',
     t: 0,
     attack: null,
@@ -115,34 +121,37 @@ export function createFighter(def: CharacterDef, side: 0 | 1): Fighter {
     comboCount: 0,
     comboTimer: 0,
     comboHistory: [],
+    bufferedAttack: null,
+    bufferTimer: 0,
     prev: noInput(),
   };
 }
 
 export function attackFor(f: Fighter, type: 'punch' | 'kick'): AttackDef {
+  const isBoss = f.def.id === 'swami';
   if (type === 'punch') {
     return {
       type,
       name: f.def.punchName,
-      startup: 0.16,
+      startup: isBoss ? 0.28 : 0.12,
       active: 0.10,
-      recovery: 0.28,
-      reach: 1.42,
+      recovery: isBoss ? 0.45 : 0.24,
+      reach: 1.46,
       damage: 6,
-      knockback: 1.45,
-      cooldown: 0.08,
+      knockback: 1.25,
+      cooldown: isBoss ? 0.22 : 0.05,
     };
   }
   return {
     type,
     name: f.def.kickName,
-    startup: 0.26,
+    startup: isBoss ? 0.42 : 0.20,
     active: 0.12,
-    recovery: 0.42,
-    reach: 1.82,
+    recovery: isBoss ? 0.62 : 0.36,
+    reach: 1.85,
     damage: 10,
-    knockback: 4.3,
-    cooldown: 0.12,
+    knockback: 4.1,
+    cooldown: isBoss ? 0.28 : 0.08,
   };
 }
 
@@ -231,7 +240,7 @@ export function dealDamage(
     def.comboHistory = [];
   } else {
     // Successful block awards +8 Kazhap to the defender
-    def.kazhap = Math.min(100, def.kazhap + 8);
+    def.kazhap = Math.min(def.maxKazhap, def.kazhap + 8);
   }
   ctx.hitstop = Math.max(ctx.hitstop, heavy ? 0.085 : 0.055);
 
@@ -258,7 +267,7 @@ export function dealDamage(
       else if (att.repeatCount === 2) gain = 4;
       else gain = 0;
     }
-    att.kazhap = Math.min(100, att.kazhap + gain);
+    att.kazhap = Math.min(att.maxKazhap, att.kazhap + gain);
 
     if (att.comboCount >= 2) {
       ctx.events.push({ type: 'combo', by: att.side, count: att.comboCount, finisher: isFinisher });
@@ -303,7 +312,7 @@ export function updateFighter(
   }
   f.superTime = f.state === 'super' ? f.superTime + dt : f.superTime;
   if (KAZHAP_REGEN > 0 && f.state !== 'ko' && f.state !== 'victory') {
-    f.kazhap = Math.min(100, f.kazhap + KAZHAP_REGEN * dt);
+    f.kazhap = Math.min(f.maxKazhap, f.kazhap + KAZHAP_REGEN * dt);
   }
   if (f.state !== 'ko') f.facing = foe.x >= f.x ? 1 : -1;
 
@@ -315,6 +324,20 @@ export function updateFighter(
     dodge: input.dodge && !f.prev.dodge,
   };
   f.prev = { ...input };
+
+  if (f.bufferTimer > 0) {
+    f.bufferTimer = Math.max(0, f.bufferTimer - dt);
+    if (f.bufferTimer <= 0) f.bufferedAttack = null;
+  }
+  if (f.state === 'attack') {
+    if (pressed.punch) {
+      f.bufferedAttack = 'punch';
+      f.bufferTimer = 0.34;
+    } else if (pressed.kick) {
+      f.bufferedAttack = 'kick';
+      f.bufferTimer = 0.34;
+    }
+  }
 
   const grounded = f.y <= 0.001;
   const actionable =
@@ -345,15 +368,20 @@ export function updateFighter(
         if (dealDamage(f, foe, a.damage, a.knockback, ctx, a.type === 'kick')) f.hasHit = true;
       }
     }
-    // Combo chain window: after landing a hit and finishing active frames, allow chaining
-    // into a follow-up attack (preventing 3+ identical spam in a row).
-    const inChainWindow = f.hasHit && f.t >= a.startup + a.active && f.t < a.startup + a.active + a.recovery;
-    if (inChainWindow && f.comboCount < 4) {
-      const canPunch = pressed.punch && !(f.lastAttackType === 'punch' && f.repeatCount >= 1);
-      const canKick = pressed.kick && !(f.lastAttackType === 'kick' && f.repeatCount >= 1);
+    // Combo chain window: after landing a hit, allow buffered or fresh inputs to chain easily
+    const inChainWindow = f.hasHit && f.t >= a.startup + a.active * 0.6 && f.t < a.startup + a.active + a.recovery;
+    if (inChainWindow && f.comboCount < 6) {
+      const wantPunch = pressed.punch || f.bufferedAttack === 'punch';
+      const wantKick = pressed.kick || f.bufferedAttack === 'kick';
+      const canPunch = wantPunch && !(f.lastAttackType === 'punch' && f.repeatCount >= 1);
+      const canKick = wantKick && !(f.lastAttackType === 'kick' && f.repeatCount >= 1);
       if (canPunch) {
+        f.bufferedAttack = null;
+        f.bufferTimer = 0;
         startAttack(f, 'punch');
       } else if (canKick) {
+        f.bufferedAttack = null;
+        f.bufferTimer = 0;
         startAttack(f, 'kick');
       }
     }
@@ -361,6 +389,7 @@ export function updateFighter(
       if (!f.hasHit) {
         // Missed attack: full recovery completed + brief whiff vulnerability
         f.cooldown = Math.max(f.cooldown, 0.14);
+        ctx.events.push({ type: 'whiff', by: f.side });
       }
       f.state = grounded ? 'idle' : 'jump';
       f.attack = null;
@@ -423,6 +452,7 @@ export function updateFighter(
         f.t = 0;
         f.invuln = Math.max(f.invuln, DODGE_IFRAMES);
         f.dodgeCooldown = DODGE_COOLDOWN;
+        ctx.events.push({ type: 'dodge', by: f.side });
       }
     }
   }

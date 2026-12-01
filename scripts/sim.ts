@@ -2,7 +2,7 @@
  * Headless verification of the fighting simulation. No WebGL, no DOM.
  * Run with: npm run sim
  */
-import { Match } from '../src/game/fight';
+import { Match, attackFor } from '../src/game/fight';
 import { getCharacter } from '../src/game/roster';
 import { buildCampaign, PLAYABLE } from '../src/game/campaign';
 import { aiInput, createBrain } from '../src/game/ai';
@@ -180,7 +180,7 @@ section('Supers for every fighter');
 for (const id of ['roy', 'rajan', 'sunitha', 'valli', 'swami'] as const) {
   const m = freshMatch(id, 'rajan');
   const def = getCharacter(id);
-  m.fighters[0].kazhap = 100;
+  m.fighters[0].kazhap = def.power.cost;
   m.fighters[0].x = -0.8;
   m.fighters[1].x = 0.4;
   let supers = 0;
@@ -203,7 +203,11 @@ section('Boss tuning');
 {
   check('boss has more health', getCharacter('swami').hp > getCharacter('roy').hp);
   check('boss takes reduced damage', getCharacter('swami').defense < 0.8);
-  check('boss reacts faster', getCharacter('swami').ai.reaction < getCharacter('roy').ai.reaction);
+  check('boss kazhap meter is 500', getCharacter('swami').power.cost === 500);
+  check('boss is slower than normal fighters', getCharacter('swami').speed < getCharacter('roy').speed);
+  const bossF = freshMatch('roy', 'swami').fighters[1];
+  const royF = freshMatch('roy', 'rajan').fighters[0];
+  check('boss attacks are slower', attackFor(bossF, 'punch').startup > attackFor(royF, 'punch').startup);
 }
 
 // ---------------------------------------------------------------- AI match

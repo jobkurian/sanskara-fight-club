@@ -440,7 +440,14 @@ class Game {
         case 'jump':
           this.audio.sfx('jump');
           break;
+        case 'dodge':
+          this.audio.sfx('dodge');
+          break;
+        case 'whiff':
+          this.audio.sfx('whiff');
+          break;
         case 'combo':
+          this.audio.sfx('combo');
           if (ev.finisher) {
             this.fx.text('FINISHER!', 'damage');
           }

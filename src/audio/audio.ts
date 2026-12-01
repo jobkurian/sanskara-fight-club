@@ -22,7 +22,13 @@ export type SfxName =
   | 'crowd'
   | 'bassdrop'
   | 'unlock'
-  | 'crackle';
+  | 'crackle'
+  | 'dodge'
+  | 'whiff'
+  | 'combo'
+  | 'countdown'
+  | 'water'
+  | 'explosion';
 
 interface TrackDef {
   bpm: number;
@@ -306,6 +312,32 @@ export class AudioEngine {
           this.tone(t + i * 0.08, 420 + (i % 2) * 280, 0.04, 'square', 0.1);
         }
         break;
+      case 'dodge':
+        this.noise(t, 0.14, 1400 * vary, 0.22, 1.8);
+        this.tone(t, 380, 0.12, 'sine', 0.16, { slideTo: 780 });
+        break;
+      case 'whiff':
+        this.noise(t, 0.09, 950 * vary, 0.14, 2.4);
+        break;
+      case 'combo':
+        this.tone(t, 520, 0.08, 'triangle', 0.16, { slideTo: 780 });
+        this.tone(t + 0.05, 780, 0.1, 'sine', 0.14, { slideTo: 1040 });
+        break;
+      case 'countdown':
+        this.tone(t, 660, 0.12, 'square', 0.14);
+        this.tone(t + 0.02, 880, 0.1, 'sine', 0.08);
+        break;
+      case 'water':
+        this.noise(t, 0.65, 1100, 0.16, 2.2);
+        for (let i = 0; i < 6; i++) {
+          this.tone(t + i * 0.09, 320 + Math.random() * 480, 0.07, 'sine', 0.09, { slideTo: 720 });
+        }
+        break;
+      case 'explosion':
+        this.noise(t, 0.55, 280, 0.52, 0.55);
+        this.tone(t, 120, 0.45, 'sawtooth', 0.36, { slideTo: 30 });
+        this.tone(t + 0.04, 80, 0.5, 'sine', 0.38, { slideTo: 24 });
+        break;
     }
   }
 
@@ -331,26 +363,17 @@ export class AudioEngine {
     }
   }
 
-  say(text: string, pitch: number, rate: number): void {
+  say(_text: string, pitch: number, _rate: number): void {
     this.unlock();
-    if (!window.speechSynthesis || this.settings.muted || this.settings.voice <= 0.02) return;
-    try {
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.pitch = Math.max(0.1, Math.min(2, pitch));
-      utter.rate = Math.max(0.5, Math.min(1.8, rate));
-      utter.volume = Math.min(1, this.settings.voice * 1.05);
-      const voices = window.speechSynthesis.getVoices();
-      const pick =
-        voices.find((v) => /en-IN/i.test(v.lang)) ??
-        voices.find((v) => /^en[-_]/i.test(v.lang)) ??
-        voices[0];
-      if (pick) utter.voice = pick;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utter);
-      this.duckMusic(1.4);
-    } catch {
-      /* speech is optional; the synth stinger still plays */
-    }
+    const ctx = this.ctx;
+    if (!ctx || this.settings.muted || this.settings.voice <= 0.02) return;
+    // Expressive arcade synth callout (replaces robotic browser TTS)
+    const t = ctx.currentTime + 0.005;
+    const base = 220 * Math.max(0.5, Math.min(2, pitch));
+    const dest = this.voiceBus ?? undefined;
+    this.tone(t, base, 0.16, 'triangle', 0.22, { slideTo: base * 1.35, dest });
+    this.tone(t + 0.11, base * 1.35, 0.24, 'sawtooth', 0.12, { slideTo: base * 0.9, dest });
+    this.duckMusic(0.9);
   }
 
   private duckMusic(seconds: number): void {

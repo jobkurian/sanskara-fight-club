@@ -48,7 +48,7 @@ interface DifficultyTuning {
 
 function difficultyForRound(round: number, isBoss: boolean): DifficultyTuning {
   if (isBoss || round >= 4) {
-    return { reactionScale: 1.05, aggressionDelta: 0.0, blockDelta: -0.02, comboChance: 0.52, dodgeChance: 0.18 };
+    return { reactionScale: 1.45, aggressionDelta: -0.1, blockDelta: -0.14, comboChance: 0.25, dodgeChance: 0.08 };
   }
   if (round === 3) {
     return { reactionScale: 1.20, aggressionDelta: -0.05, blockDelta: -0.08, comboChance: 0.40, dodgeChance: 0.14 };
@@ -118,10 +118,11 @@ export function aiInput(
     Math.min(0.65, diff.dodgeChance + (self.def.id === 'valli' ? 0.14 : isBoss ? 0.08 : 0)),
   );
 
-  // Active combo chaining when our attack just landed!
+  // Active combo chaining when our attack just landed (boss chains slowly/rarely).
   if (self.state === 'attack' && self.attack && self.hasHit && self.comboCount < brain.comboTarget) {
     const a = self.attack;
-    if (self.t >= a.startup + a.active && rand() < diff.comboChance) {
+    const readyToChain = isBoss ? self.t >= a.startup + a.active + a.recovery * 0.55 : self.t >= a.startup + a.active;
+    if (readyToChain && rand() < diff.comboChance) {
       // Alternate punch -> kick or punch -> punch -> kick
       const nextMove = a.type === 'punch' && (self.comboCount >= 2 || rand() < 0.65) ? 'kick' : 'punch';
       if (!(self.lastAttackType === nextMove && self.repeatCount >= 1)) {

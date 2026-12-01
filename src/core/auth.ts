@@ -1,4 +1,21 @@
 const TOKEN_VERIFY_URL = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify';
+const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
+
+function isBrowserUnlocked(): boolean {
+  try {
+    return localStorage.getItem(UNLOCKED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markBrowserUnlocked(): void {
+  try {
+    localStorage.setItem(UNLOCKED_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
 
 export function requireAccessToken(): Promise<void> {
   const gate = document.getElementById('gate');
@@ -9,6 +26,12 @@ export function requireAccessToken(): Promise<void> {
   const submitBtn = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
 
   if (!gate || !title || !form || !input || !errorEl) {
+    return Promise.resolve();
+  }
+
+  if (isBrowserUnlocked()) {
+    gate.classList.add('hidden');
+    title.classList.remove('hidden');
     return Promise.resolve();
   }
 
@@ -43,6 +66,7 @@ export function requireAccessToken(): Promise<void> {
         const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
 
         if (res.ok && data.ok) {
+          markBrowserUnlocked();
           gate.classList.add('hidden');
           title.classList.remove('hidden');
           resolve();

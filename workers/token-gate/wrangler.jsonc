@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "sanskara-token-gate",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "kv_namespaces": [
+    {
+      "binding": "SANSKARA_TOKENS_KV",
+      "id": "b9a65df31344411686baf59316c6421a"
+    }
+  ]
+}

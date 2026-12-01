@@ -1,5 +1,8 @@
+import { setupAdminPanel } from './admin';
+
 const TOKEN_VERIFY_URL = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify';
 const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
+const VERIFIED_NAME_KEY = 'sfc_verified_name_v1';
 
 function isBrowserUnlocked(): boolean {
   try {
@@ -9,15 +12,50 @@ function isBrowserUnlocked(): boolean {
   }
 }
 
-function markBrowserUnlocked(): void {
+function markBrowserUnlocked(firstName: string): void {
   try {
     localStorage.setItem(UNLOCKED_STORAGE_KEY, '1');
+    localStorage.setItem(VERIFIED_NAME_KEY, firstName);
   } catch {
     // Ignore storage errors in restricted environments
   }
 }
 
+function promptFirstName(): Promise<string> {
+  const nameGate = document.getElementById('nameGate');
+  const nameForm = document.getElementById('nameGateForm') as HTMLFormElement | null;
+  const nameInput = document.getElementById('nameGateInput') as HTMLInputElement | null;
+  const nameError = document.getElementById('nameGateError');
+
+  if (!nameGate || !nameForm || !nameInput || !nameError) {
+    return Promise.resolve('Fighter');
+  }
+
+  nameGate.classList.remove('hidden');
+  nameInput.focus();
+
+  return new Promise((resolve) => {
+    nameForm.addEventListener(
+      'submit',
+      (e) => {
+        e.preventDefault();
+        const firstName = nameInput.value.trim();
+        if (!firstName) {
+          nameError.textContent = 'Please enter your first name.';
+          nameInput.focus();
+          return;
+        }
+        nameGate.classList.add('hidden');
+        resolve(firstName);
+      },
+      { once: false },
+    );
+  });
+}
+
 export function requireAccessToken(): Promise<void> {
+  setupAdminPanel();
+
   const gate = document.getElementById('gate');
   const title = document.getElementById('title');
   const form = document.getElementById('gateForm') as HTMLFormElement | null;
@@ -66,8 +104,9 @@ export function requireAccessToken(): Promise<void> {
         const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
 
         if (res.ok && data.ok) {
-          markBrowserUnlocked();
           gate.classList.add('hidden');
+          const firstName = await promptFirstName();
+          markBrowserUnlocked(firstName);
           title.classList.remove('hidden');
           resolve();
           return;

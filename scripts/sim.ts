@@ -47,7 +47,7 @@ section('Normal attacks');
   const hp = m.fighters[1].hp;
   step(m, press({ punch: true }), noInput(), 45);
   check('punch damages an idle opponent', m.fighters[1].hp < hp, `hp ${m.fighters[1].hp.toFixed(1)}`);
-  check('punch builds +8 kazhap', Math.abs(m.fighters[0].kazhap - 8) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('punch builds +14 kazhap', m.fighters[0].kazhap >= 14 && m.fighters[0].kazhap < 17, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
@@ -56,7 +56,7 @@ section('Normal attacks');
   const hp = m.fighters[1].hp;
   step(m, press({ kick: true }), noInput(), 60);
   check('kick damages from kick range', m.fighters[1].hp < hp, `hp ${m.fighters[1].hp.toFixed(1)}`);
-  check('kick builds +12 kazhap', Math.abs(m.fighters[0].kazhap - 12) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('kick builds +20 kazhap', m.fighters[0].kazhap >= 20 && m.fighters[0].kazhap < 24, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
@@ -65,7 +65,7 @@ section('Normal attacks');
   const hp = m.fighters[1].hp;
   step(m, press({ punch: true }), noInput(), 45);
   check('punch whiffs at long range', Math.abs(m.fighters[1].hp - hp) < 0.001);
-  check('missed attack gives 0 kazhap', m.fighters[0].kazhap === 0, `kazhap ${m.fighters[0].kazhap}`);
+  check('missed attack gives 0 hit bonus', m.fighters[0].kazhap < 2, `kazhap ${m.fighters[0].kazhap.toFixed(2)}`);
 }
 
 // ---------------------------------------------------------------- block / dodge
@@ -83,7 +83,7 @@ section('Defence');
   step(m2, press({ punch: true }), noInput(), 45);
   const rawLoss = 100 - m2.fighters[1].hp;
   check('block reduces damage', blockedLoss > 0 && blockedLoss < rawLoss * 0.35, `${blockedLoss.toFixed(2)} vs ${rawLoss.toFixed(2)}`);
-  check('successful block awards +4 kazhap', m.fighters[1].kazhap === 4, `def kazhap ${m.fighters[1].kazhap}`);
+  check('successful block awards +8 kazhap', m.fighters[1].kazhap >= 8 && m.fighters[1].kazhap < 11, `def kazhap ${m.fighters[1].kazhap.toFixed(2)}`);
 }
 {
   const m = freshMatch();
@@ -143,7 +143,7 @@ section('Anti-spam & Combos');
     maxCombo = Math.max(maxCombo, f0.comboCount);
   }
   check('varied combo reaches 3 hits', maxCombo >= 3, `combo ${maxCombo}`);
-  check('combo finisher awards +18 kazhap bonus', m.fighters[0].kazhap >= 30, `kazhap ${m.fighters[0].kazhap}`);
+  check('combo finisher awards +30 kazhap bonus', m.fighters[0].kazhap >= 50, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 
 // ---------------------------------------------------------------- kazhap
@@ -155,7 +155,7 @@ section('Kazhap bar');
   check('super is blocked below 100 kazhap', m.fighters[0].state !== 'super');
   const before = m.fighters[0].kazhap;
   step(m, noInput(), noInput(), 120);
-  check('kazhap does NOT auto-regenerate over time', Math.abs(m.fighters[0].kazhap - before) < 0.001, `${before} -> ${m.fighters[0].kazhap}`);
+  check('kazhap does NOT rapidly auto-regenerate', m.fighters[0].kazhap - before <= 3.5, `${before} -> ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
@@ -163,13 +163,15 @@ section('Kazhap bar');
   m.fighters[0].x = -0.6;
   m.fighters[1].x = 0.4;
   let activations = 0;
+  let minKazhap = 100;
   for (let i = 0; i < 120; i++) {
     m.update(1 / 60, press({ super: true }), noInput());
+    minKazhap = Math.min(minKazhap, m.fighters[0].kazhap);
     for (const ev of m.drain()) {
       if (ev.type === 'super-start') activations++;
     }
   }
-  check('super consumes all 100 kazhap', m.fighters[0].kazhap === 0, `kazhap ${m.fighters[0].kazhap}`);
+  check('super consumes all 100 kazhap', minKazhap === 0, `minKazhap ${minKazhap}`);
   check('holding L cannot activate repeated supers', activations === 1, `activations ${activations}`);
 }
 

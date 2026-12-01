@@ -493,7 +493,7 @@ class Game {
       this.audio.sfx('win');
       this.carryHp = Math.min(
         match.fighters[0].maxHp,
-        Math.round(match.fighters[0].hp + match.fighters[0].maxHp * 0.45),
+        Math.round(match.fighters[0].hp + match.fighters[0].maxHp * 0.65),
       );
       if (this.roundIndex >= 3) {
         this.beginEnding();

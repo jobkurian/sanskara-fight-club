@@ -47,7 +47,7 @@ section('Normal attacks');
   const hp = m.fighters[1].hp;
   step(m, press({ punch: true }), noInput(), 45);
   check('punch damages an idle opponent', m.fighters[1].hp < hp, `hp ${m.fighters[1].hp.toFixed(1)}`);
-  check('punch builds +3 kazhap', Math.abs(m.fighters[0].kazhap - 3) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('punch builds +8 kazhap', Math.abs(m.fighters[0].kazhap - 8) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
@@ -56,7 +56,7 @@ section('Normal attacks');
   const hp = m.fighters[1].hp;
   step(m, press({ kick: true }), noInput(), 60);
   check('kick damages from kick range', m.fighters[1].hp < hp, `hp ${m.fighters[1].hp.toFixed(1)}`);
-  check('kick builds +5 kazhap', Math.abs(m.fighters[0].kazhap - 5) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('kick builds +12 kazhap', Math.abs(m.fighters[0].kazhap - 12) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
@@ -83,7 +83,7 @@ section('Defence');
   step(m2, press({ punch: true }), noInput(), 45);
   const rawLoss = 100 - m2.fighters[1].hp;
   check('block reduces damage', blockedLoss > 0 && blockedLoss < rawLoss * 0.35, `${blockedLoss.toFixed(2)} vs ${rawLoss.toFixed(2)}`);
-  check('successful block awards +1 kazhap', m.fighters[1].kazhap === 1, `def kazhap ${m.fighters[1].kazhap}`);
+  check('successful block awards +4 kazhap', m.fighters[1].kazhap === 4, `def kazhap ${m.fighters[1].kazhap}`);
 }
 {
   const m = freshMatch();
@@ -143,7 +143,7 @@ section('Anti-spam & Combos');
     maxCombo = Math.max(maxCombo, f0.comboCount);
   }
   check('varied combo reaches 3 hits', maxCombo >= 3, `combo ${maxCombo}`);
-  check('combo finisher awards +7 kazhap bonus', m.fighters[0].kazhap >= 12, `kazhap ${m.fighters[0].kazhap}`);
+  check('combo finisher awards +18 kazhap bonus', m.fighters[0].kazhap >= 30, `kazhap ${m.fighters[0].kazhap}`);
 }
 
 // ---------------------------------------------------------------- kazhap

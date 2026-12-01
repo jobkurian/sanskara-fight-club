@@ -230,8 +230,8 @@ export function dealDamage(
     def.comboTimer = 0;
     def.comboHistory = [];
   } else {
-    // Successful block awards +1 Kazhap to the defender
-    def.kazhap = Math.min(100, def.kazhap + 1);
+    // Successful block awards +4 Kazhap to the defender
+    def.kazhap = Math.min(100, def.kazhap + 4);
   }
   ctx.hitstop = Math.max(ctx.hitstop, heavy ? 0.085 : 0.055);
 
@@ -250,12 +250,12 @@ export function dealDamage(
 
     let gain = 0;
     if (isFinisher) {
-      gain = 7;
+      gain = 18;
     } else {
-      const base = heavy ? 5 : 3;
+      const base = heavy ? 12 : 8;
       if (att.repeatCount === 0) gain = base;
       else if (att.repeatCount === 1) gain = Math.max(1, Math.round(base * 0.65));
-      else if (att.repeatCount === 2) gain = 1;
+      else if (att.repeatCount === 2) gain = 2;
       else gain = 0;
     }
     att.kazhap = Math.min(100, att.kazhap + gain);

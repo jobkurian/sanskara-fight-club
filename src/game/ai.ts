@@ -48,16 +48,16 @@ interface DifficultyTuning {
 
 function difficultyForRound(round: number, isBoss: boolean): DifficultyTuning {
   if (isBoss || round >= 4) {
-    return { reactionScale: 0.75, aggressionDelta: 0.12, blockDelta: 0.16, comboChance: 0.84, dodgeChance: 0.36 };
+    return { reactionScale: 0.84, aggressionDelta: 0.08, blockDelta: 0.10, comboChance: 0.72, dodgeChance: 0.28 };
   }
   if (round === 3) {
-    return { reactionScale: 0.86, aggressionDelta: 0.07, blockDelta: 0.09, comboChance: 0.72, dodgeChance: 0.28 };
+    return { reactionScale: 0.96, aggressionDelta: 0.03, blockDelta: 0.04, comboChance: 0.60, dodgeChance: 0.22 };
   }
   if (round === 2) {
-    return { reactionScale: 1.0, aggressionDelta: 0, blockDelta: 0, comboChance: 0.54, dodgeChance: 0.20 };
+    return { reactionScale: 1.15, aggressionDelta: -0.05, blockDelta: -0.08, comboChance: 0.42, dodgeChance: 0.14 };
   }
-  // Round 1: Easy but competitive
-  return { reactionScale: 1.24, aggressionDelta: -0.08, blockDelta: -0.1, comboChance: 0.36, dodgeChance: 0.12 };
+  // Round 1: Easy and approachable
+  return { reactionScale: 1.38, aggressionDelta: -0.14, blockDelta: -0.16, comboChance: 0.25, dodgeChance: 0.08 };
 }
 
 /**

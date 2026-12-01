@@ -9,6 +9,7 @@ import { aiInput, createBrain, type AIBrain } from './game/ai';
 import { buildCampaign } from './game/campaign';
 import type { FighterId } from './game/types';
 import { Input } from './core/input';
+import { requireAccessToken } from './core/auth';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { AudioEngine } from './audio/audio';
 import { FX } from './fx/fx';
@@ -669,4 +670,4 @@ function match2Phase(match: Match | null): Match['phase'] | 'none' {
 const fighterNames = CHARACTERS.map((c) => c.name).join(', ');
 console.log(`SANSKARA FIGHT CLUB loaded: ${fighterNames}`);
 
-preloadFaces().then(() => new Game());
+requireAccessToken().then(() => preloadFaces()).then(() => new Game());

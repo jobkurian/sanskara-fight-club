@@ -42,8 +42,28 @@
 
         <div id="countdown" class="hidden"><div id="countdownMain">ROUND 1</div><div id="countdownSub"></div></div>
 
+        <!-- ===== access gate ===== -->
+        <section id="gate" class="screen">
+          <div class="panel narrow gate-panel">
+            <h2>ACCESS TOKEN REQUIRED</h2>
+            <p>Enter a one-time token or master token to enter <b>SANSKARA FIGHT CLUB</b>.</p>
+            <form id="gateForm" class="gate-form" autocomplete="off">
+              <input
+                id="gateInput"
+                class="gate-input"
+                type="password"
+                placeholder="Enter access token"
+                spellcheck="false"
+                required
+              />
+              <button type="submit" class="big-btn">UNLOCK GAME</button>
+            </form>
+            <p id="gateError" class="gate-error" role="alert"></p>
+          </div>
+        </section>
+
         <!-- ===== title ===== -->
-        <section id="title" class="screen">
+        <section id="title" class="screen hidden">
           <div class="title-wrap">
             <div class="kicker">4 PLAYABLE TEACHERS &middot; 1 FINAL BOSS</div>
             <h1 class="logo">

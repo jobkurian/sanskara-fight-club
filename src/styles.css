@@ -657,7 +657,7 @@ kbd {
 }
 .gate-admin-link:hover { color: var(--red); }
 
-/* ---------------- soulslight admin panel ---------------- */
+/* ---------------- admin panel ---------------- */
 #adminPanel {
   z-index: 60;
   background: radial-gradient(circle at top, rgba(44, 24, 22, 0.96), rgba(11, 9, 10, 0.98));

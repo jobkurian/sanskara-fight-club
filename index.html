@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#15100f" />
+    <title>SANSKARA FIGHT CLUB</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+      <div id="ui">
+        <!-- ===== combat HUD ===== -->
+        <div id="hud" class="hidden">
+          <div class="fighter-hud left">
+            <div class="name-row"><img class="hud-portrait" id="p1portrait" alt="" /><span id="p1name">ROY ANNAN</span><em>P1</em></div>
+            <div class="bar health"><div class="ghost" id="p1hpGhost"></div><div class="fill" id="p1hp"></div></div>
+            <div class="bar kazhap" id="p1kzBar">
+              <div class="fill" id="p1kz"></div>
+              <span class="kz-text">KAZHAP</span>
+            </div>
+            <div class="ready hidden" id="p1ready">SUPER READY &middot; L</div>
+          </div>
+
+          <div class="center-hud">
+            <div class="timer" id="timer">99</div>
+            <div class="round-label" id="roundLabel">ROUND 1 / 4</div>
+            <div class="pips" id="pips"></div>
+          </div>
+
+          <div class="fighter-hud right">
+            <div class="name-row"><em>CPU</em><span id="p2name">KING SWAMI</span><img class="hud-portrait" id="p2portrait" alt="" /></div>
+            <div class="bar health"><div class="ghost" id="p2hpGhost"></div><div class="fill" id="p2hp"></div></div>
+            <div class="bar kazhap" id="p2kzBar">
+              <div class="fill" id="p2kz"></div>
+              <span class="kz-text">KAZHAP</span>
+            </div>
+            <div class="ready hidden" id="p2ready">SUPER READY</div>
+          </div>
+        </div>
+
+        <div id="countdown" class="hidden"><div id="countdownMain">ROUND 1</div><div id="countdownSub"></div></div>
+
+        <!-- ===== title ===== -->
+        <section id="title" class="screen">
+          <div class="title-wrap">
+            <div class="kicker">4 PLAYABLE TEACHERS &middot; 1 FINAL BOSS</div>
+            <h1 class="logo">
+              <span class="l1">SANSKARA</span>
+              <span class="l2">FIGHT CLUB</span>
+            </h1>
+            <p class="tag">A classroom. A boxing ring. Zero professional behaviour.</p>
+            <div class="menu">
+              <button id="btnPlay" class="big-btn">PLAY CAMPAIGN</button>
+              <div class="menu-row">
+                <button id="btnHow" class="btn">HOW TO PLAY</button>
+                <button id="btnSettings" class="btn">SETTINGS</button>
+                <button id="btnMute" class="btn small">SOUND: ON</button>
+              </div>
+            </div>
+            <div class="hint">Press <b>ENTER</b> to fight &middot; keyboard only, no click-to-focus</div>
+          </div>
+        </section>
+
+        <!-- ===== character select ===== -->
+        <section id="select" class="screen hidden">
+          <div class="select-head">
+            <h2>CHOOSE YOUR FIGHTER</h2>
+            <p>You fight the other three, then <b>KING SWAMI</b> waits in the final round.</p>
+          </div>
+          <div id="roster" class="roster"></div>
+          <div class="select-foot">
+            <button id="btnSelectBack" class="btn">BACK</button>
+            <button id="btnSelectGo" class="big-btn">ENTER THE RING</button>
+          </div>
+        </section>
+
+        <!-- ===== how to play ===== -->
+        <section id="howto" class="screen hidden">
+          <div class="panel">
+            <h2>HOW TO PLAY</h2>
+            <div class="keys">
+              <div><kbd>A</kbd><kbd>D</kbd><span>Move</span></div>
+              <div><kbd>W</kbd><span>Jump</span></div>
+              <div><kbd>S</kbd><span>Block</span></div>
+              <div><kbd>J</kbd><span>Punch</span></div>
+              <div><kbd>K</kbd><span>Kick</span></div>
+              <div><kbd>L</kbd><span>Superpower (uses Kazhap)</span></div>
+              <div><kbd>SPACE</kbd><span>Dodge (briefly invincible)</span></div>
+              <div><kbd>ESC</kbd><span>Pause</span></div>
+            </div>
+            <ul class="rules">
+              <li><b>KAZHAP BAR</b> fills over time and with every landed hit. At 50 you can fire your superpower.</li>
+              <li>Win all four rounds. King Swami is always the final boss and takes less damage.</li>
+              <li>Voices, music and effects live under <b>Settings</b>.</li>
+            </ul>
+            <button id="btnHowBack" class="btn">BACK</button>
+          </div>
+        </section>
+
+        <!-- ===== settings ===== -->
+        <section id="settings" class="screen hidden">
+          <div class="panel">
+            <h2>SETTINGS</h2>
+            <div class="sliders">
+              <label>MASTER <input id="volMaster" type="range" min="0" max="100" value="80" /><output id="outMaster">80</output></label>
+              <label>MUSIC <input id="volMusic" type="range" min="0" max="100" value="55" /><output id="outMusic">55</output></label>
+              <label>EFFECTS <input id="volSfx" type="range" min="0" max="100" value="85" /><output id="outSfx">85</output></label>
+              <label>VOICES <input id="volVoice" type="range" min="0" max="100" value="90" /><output id="outVoice">90</output></label>
+            </div>
+            <div class="toggles">
+              <label><input id="tglShake" type="checkbox" checked /> SCREEN SHAKE</label>
+              <label><input id="tglFlash" type="checkbox" checked /> FLASH EFFECTS</label>
+            </div>
+            <p class="note">Voice lines use your browser's built-in speech engine. Every super also has its own synthesiser sound, so nothing is ever silent.</p>
+            <button id="btnSettingsBack" class="btn">BACK</button>
+          </div>
+        </section>
+
+        <!-- ===== pause ===== -->
+        <section id="pause" class="screen hidden">
+          <div class="panel narrow">
+            <h2>PAUSED</h2>
+            <div class="menu">
+              <button id="btnResume" class="big-btn">RESUME</button>
+              <button id="btnPauseSettings" class="btn">SETTINGS</button>
+              <button id="btnRestart" class="btn">RESTART FIGHT</button>
+              <button id="btnQuit" class="btn">QUIT TO MENU</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== result ===== -->
+        <section id="result" class="screen hidden">
+          <div class="panel narrow">
+            <h2 id="resultTitle">VICTORY</h2>
+            <p id="resultText" class="result-text">You knocked out HM RAJAN.</p>
+            <div class="menu">
+              <button id="btnNext" class="big-btn">NEXT FIGHTER</button>
+              <button id="btnRetry" class="btn hidden">RETRY FIGHT</button>
+              <button id="btnResultQuit" class="btn">QUIT TO MENU</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== ending ===== -->
+        <section id="ending" class="screen hidden ending-screen">
+          <div class="ending-inner">
+            <div id="endingLine1" class="ending-line hidden">AREY BETAAA<br />NI ADIPOSE AHNELLO!</div>
+            <div id="endingLine2" class="ending-line small hidden">"NJN THIRICH VERUM!"</div>
+            <div id="endingFinal" class="ending-final hidden">
+              <div class="final-title">SANSKARA FIGHT CLUB</div>
+              <div class="final-sub">TO BE CONTINUED...</div>
+              <button id="btnAgain" class="btn">PLAY AGAIN</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="fx-layer"></div>
+
+        <!-- ===== debug (only with ?debug=1) ===== -->
+        <aside id="debug" class="hidden">
+          <b>DEBUG</b>
+          <button data-act="kazhap">FILL KAZHAP</button>
+          <button data-act="ko">KO OPPONENT</button>
+          <button data-act="next">NEXT ROUND</button>
+          <button data-act="boss">JUMP TO BOSS</button>
+          <button data-act="ending">ENDING</button>
+        </aside>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

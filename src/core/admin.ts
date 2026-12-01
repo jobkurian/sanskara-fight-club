@@ -8,7 +8,12 @@ interface TokenItem {
   name?: string;
 }
 
-export function setupAdminPanel(onClose?: () => void): { open: () => void } {
+export type DevLaunchMode = 'swami' | 'boss';
+
+export function setupAdminPanel(
+  onClose?: () => void,
+  onDevLaunch?: (mode: DevLaunchMode) => void,
+): { open: () => void } {
   const panel = document.getElementById('adminPanel');
   const btnOpen = document.getElementById('btnOpenAdmin');
   const btnClose = document.getElementById('btnAdminClose');
@@ -27,6 +32,8 @@ export function setupAdminPanel(onClose?: () => void): { open: () => void } {
   const newTokensBox = document.getElementById('adminNewTokens');
   const newList = document.getElementById('adminNewList');
   const btnCopyAll = document.getElementById('btnAdminCopyAll') as HTMLButtonElement | null;
+  const btnDevSwami = document.getElementById('btnDevSwami') as HTMLButtonElement | null;
+  const btnDevBoss = document.getElementById('btnDevBoss') as HTMLButtonElement | null;
   const tableBody = document.getElementById('adminTableBody');
 
   let adminToken = '';
@@ -196,6 +203,16 @@ export function setupAdminPanel(onClose?: () => void): { open: () => void } {
       }, 1500);
     }
   });
+
+  function triggerDev(mode: DevLaunchMode): void {
+    if (!adminToken) return;
+    panel?.classList.add('hidden');
+    onDevLaunch?.(mode);
+    window.dispatchEvent(new CustomEvent<DevLaunchMode>('sfc:dev-launch', { detail: mode }));
+  }
+
+  btnDevSwami?.addEventListener('click', () => triggerDev('swami'));
+  btnDevBoss?.addEventListener('click', () => triggerDev('boss'));
 
   if (window.location.hash === '#admin' || new URLSearchParams(window.location.search).has('admin')) {
     open();

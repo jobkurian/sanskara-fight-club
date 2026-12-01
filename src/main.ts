@@ -10,6 +10,7 @@ import { buildCampaign } from './game/campaign';
 import type { FighterId } from './game/types';
 import { Input } from './core/input';
 import { requireAccessToken } from './core/auth';
+import type { DevLaunchMode } from './core/admin';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { AudioEngine } from './audio/audio';
 import { FX } from './fx/fx';
@@ -371,7 +372,14 @@ class Game {
       const midX = (f0.x + f1.x) / 2;
       const spread = Math.abs(f0.x - f1.x);
       const jumping = Math.max(f0.y, f1.y);
-      this.camRig.fightView(midX, spread, jumping);
+      const heavyMoment =
+        (f0.state === 'attack' && f0.attack?.type === 'kick') ||
+        (f1.state === 'attack' && f1.attack?.type === 'kick') ||
+        f0.state === 'knockdown' ||
+        f1.state === 'knockdown'
+          ? 1
+          : 0;
+      this.camRig.fightView(midX, spread, jumping, heavyMoment);
     }
   }
 
@@ -440,6 +448,19 @@ class Game {
         case 'jump':
           this.audio.sfx('jump');
           break;
+        case 'land': {
+          const fighter = match.fighters[ev.by];
+          this.fx.burst(fighter.x, 0.12, 0.1, 0xe8dcc2, 6, 1.6);
+          break;
+        }
+        case 'knockdown': {
+          const victim = match.fighters[ev.by === 0 ? 1 : 0];
+          this.audio.sfx('impact');
+          this.camRig.addTrauma(0.75);
+          this.fx.burst(victim.x, 0.3, 0.2, 0xffe49c, 24, 5.5);
+          this.fx.text('KNOCKDOWN!', 'damage');
+          break;
+        }
         case 'dodge':
           this.audio.sfx('dodge');
           break;
@@ -637,6 +658,26 @@ class Game {
     });
   }
 
+  public launchDevMode(mode: DevLaunchMode): void {
+    this.audio.unlock();
+    this.cinematics.abort();
+    this.paused = false;
+    this.clearMenuScene();
+    this.carryHp = 0;
+
+    if (mode === 'swami') {
+      this.playerId = 'swami';
+      this.campaign = buildCampaign('swami');
+      this.roundIndex = 0;
+    } else {
+      if (this.playerId === 'swami') this.playerId = 'roy';
+      this.campaign = buildCampaign(this.playerId);
+      this.roundIndex = this.campaign.length - 1;
+    }
+
+    this.startRound();
+  }
+
   private debugEnding(): void {
     if (!this.match || this.state === 'title' || this.state === 'select') {
       this.playerId = this.playerId ?? 'roy';
@@ -665,4 +706,14 @@ function match2Phase(match: Match | null): Match['phase'] | 'none' {
 const fighterNames = CHARACTERS.map((c) => c.name).join(', ');
 console.log(`SANSKARA FIGHT CLUB loaded: ${fighterNames}`);
 
-requireAccessToken().then(() => preloadFaces()).then(() => new Game());
+requireAccessToken().then(async (devMode) => {
+  await preloadFaces();
+  const game = new Game();
+  window.addEventListener('sfc:dev-launch', (e) => {
+    const mode = (e as CustomEvent<DevLaunchMode>).detail;
+    if (mode) game.launchDevMode(mode);
+  });
+  if (devMode) {
+    game.launchDevMode(devMode);
+  }
+});

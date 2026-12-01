@@ -1,4 +1,4 @@
-import { setupAdminPanel } from './admin';
+import { setupAdminPanel, type DevLaunchMode } from './admin';
 
 const TOKEN_VERIFY_URL = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify';
 const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
@@ -53,9 +53,7 @@ function promptFirstName(): Promise<string> {
   });
 }
 
-export function requireAccessToken(): Promise<void> {
-  setupAdminPanel();
-
+export function requireAccessToken(): Promise<DevLaunchMode | null> {
   const gate = document.getElementById('gate');
   const title = document.getElementById('title');
   const form = document.getElementById('gateForm') as HTMLFormElement | null;
@@ -63,20 +61,33 @@ export function requireAccessToken(): Promise<void> {
   const errorEl = document.getElementById('gateError');
   const submitBtn = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
 
+  let resolved = false;
+  let resolveGate: ((mode: DevLaunchMode | null) => void) | null = null;
+
+  setupAdminPanel(undefined, (mode) => {
+    markBrowserUnlocked('Admin');
+    gate?.classList.add('hidden');
+    if (!resolved && resolveGate) {
+      resolved = true;
+      resolveGate(mode);
+    }
+  });
+
   if (!gate || !title || !form || !input || !errorEl) {
-    return Promise.resolve();
+    return Promise.resolve(null);
   }
 
   if (isBrowserUnlocked()) {
     gate.classList.add('hidden');
     title.classList.remove('hidden');
-    return Promise.resolve();
+    return Promise.resolve(null);
   }
 
   input.focus();
   let busy = false;
 
   return new Promise((resolve) => {
+    resolveGate = resolve;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (busy) return;
@@ -113,7 +124,10 @@ export function requireAccessToken(): Promise<void> {
           }).catch(() => {});
           markBrowserUnlocked(firstName);
           title.classList.remove('hidden');
-          resolve();
+          if (!resolved) {
+            resolved = true;
+            resolve(null);
+          }
           return;
         }
 

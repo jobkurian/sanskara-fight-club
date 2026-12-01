@@ -15,5 +15,8 @@ export function buildCampaign(player: FighterId, rand: () => number = Math.rando
     others[i] = others[j];
     others[j] = tmp;
   }
+  if (player === BOSS) {
+    return others;
+  }
   return [...others, BOSS];
 }

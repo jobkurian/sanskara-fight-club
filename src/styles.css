@@ -365,8 +365,44 @@ kbd {
   from { background-position: 0 0, 0 0; }
   to { background-position: 0 0, -70px 0; }
 }
+.bar.kazhap.full {
+  box-shadow: 0 0 18px rgba(255, 210, 63, 0.9), 0 0 6px #ffffff;
+  border-color: #ffd23f;
+}
 .bar.kazhap.full .fill { background: linear-gradient(180deg, #fff6a1, #ffd23f 45%, #ff8a1f); animation: kzPulse 0.75s infinite alternate; }
+.bar.kazhap.depleted { opacity: 0.72; }
 @keyframes kzPulse { from { filter: brightness(1); } to { filter: brightness(1.55); box-shadow: 0 0 18px #ffd23f inset; } }
+.combo-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 6px;
+  padding: 4px 10px;
+  background: linear-gradient(135deg, rgba(255, 207, 63, 0.95), rgba(255, 92, 48, 0.95));
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 4px 0 var(--ink);
+  transform: skewX(-8deg);
+  animation: comboPop 0.16s ease-out;
+}
+.combo-box.right { align-items: flex-end; }
+.combo-box .combo-count {
+  font-size: clamp(14px, 1.8vw, 24px);
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 2px 2px 0 var(--ink);
+  line-height: 1;
+}
+.combo-box .combo-hits {
+  font-size: clamp(9px, 0.95vw, 13px);
+  letter-spacing: 2px;
+  color: var(--ink);
+  font-weight: 900;
+}
+@keyframes comboPop {
+  from { transform: skewX(-8deg) scale(1.28); }
+  to { transform: skewX(-8deg) scale(1); }
+}
 .kz-text {
   position: absolute;
   inset: 0;

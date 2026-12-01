@@ -20,10 +20,14 @@ export interface PowerDef {
   voice: string;
   cost: number;
   color: number;
-  /** Seconds from activation to the hit frame. */
+  /** Seconds from activation to the hit frame (headless sim). */
   windup: number;
-  /** Seconds of recovery after the hit frame. */
+  /** Seconds of recovery after the hit frame (headless sim). */
   recovery: number;
+  /** Total cinematic cutscene duration in seconds (strictly < 10s). */
+  cinematicDuration: number;
+  /** Timestamp in seconds within the cinematic when impact/damage occurs. */
+  cinematicImpactAt: number;
   range: number;
   damage: number;
   knockback: number;

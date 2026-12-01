@@ -2,7 +2,7 @@ import type { InputState } from './types';
 import { noInput } from './types';
 import type { Fighter } from './fight';
 
-export type AIIntent = 'approach' | 'retreat' | 'attack' | 'block' | 'wait' | 'super';
+export type AIIntent = 'approach' | 'retreat' | 'attack' | 'block' | 'wait' | 'super' | 'dodge';
 
 export interface AIBrain {
   think: number;
@@ -13,31 +13,59 @@ export interface AIBrain {
   fired: boolean;
   guardHold: number;
   superCd: number;
-  combo: number;
+  dodgeCd: number;
+  comboStep: number;
+  comboTarget: number;
+  foeSpamScore: number;
+  wasFoeAttacking: boolean;
 }
 
 export function createBrain(): AIBrain {
   return {
-    think: 0,
+    think: Math.random() * 0.12,
     intent: 'approach',
     intentTime: 0,
-    reaction: 0,
+    reaction: Math.random() * 0.08,
     attack: 'punch',
     fired: false,
     guardHold: 0,
     superCd: 0,
-    combo: 0,
+    dodgeCd: 0,
+    comboStep: 0,
+    comboTarget: 2,
+    foeSpamScore: 0,
+    wasFoeAttacking: false,
   };
 }
 
+interface DifficultyTuning {
+  reactionScale: number;
+  aggressionDelta: number;
+  blockDelta: number;
+  comboChance: number;
+  dodgeChance: number;
+}
+
+function difficultyForRound(round: number, isBoss: boolean): DifficultyTuning {
+  if (isBoss || round >= 4) {
+    return { reactionScale: 0.75, aggressionDelta: 0.12, blockDelta: 0.16, comboChance: 0.84, dodgeChance: 0.36 };
+  }
+  if (round === 3) {
+    return { reactionScale: 0.86, aggressionDelta: 0.07, blockDelta: 0.09, comboChance: 0.72, dodgeChance: 0.28 };
+  }
+  if (round === 2) {
+    return { reactionScale: 1.0, aggressionDelta: 0, blockDelta: 0, comboChance: 0.54, dodgeChance: 0.20 };
+  }
+  // Round 1: Easy but competitive
+  return { reactionScale: 1.24, aggressionDelta: -0.08, blockDelta: -0.1, comboChance: 0.36, dodgeChance: 0.12 };
+}
+
 /**
- * Layered opponent brain: perception is a cheap read of distance/state, the
- * plan refreshes at 7-11 Hz, reflexes (guard, whiff punish, anti-air) fire on
- * their own shorter timers, and every action waits out a reaction delay so the
- * CPU never looks like it is reading inputs.
- *
- * It spends Kazhap only on supers that should connect, blocks incoming strings,
- * punishes recovery, kicks jump-ins and pushes for corner pressure.
+ * Layered opponent brain:
+ * - Tracks player spam patterns & missed attacks (whiff punish).
+ * - Executes varied punch->kick combos during hit-confirm windows.
+ * - Blocks, dodges, spaces appropriately, and adapts aggression by health.
+ * - Scales cleanly across Campaign Rounds 1-4 while giving each fighter a distinct style.
  */
 export function aiInput(
   self: Fighter,
@@ -45,13 +73,17 @@ export function aiInput(
   dt: number,
   brain: AIBrain,
   rand: () => number,
+  round = 2,
 ): InputState {
   const input = noInput();
   const cfg = self.def.ai;
+  const isBoss = self.def.id === 'swami';
+  const diff = difficultyForRound(round, isBoss);
   const dist = Math.abs(foe.x - self.x);
   const dir = foe.x >= self.x ? 1 : -1;
 
   if (self.state === 'ko' || self.state === 'victory' || self.state === 'hit' || self.state === 'stunned') {
+    brain.comboStep = 0;
     return input;
   }
 
@@ -60,76 +92,137 @@ export function aiInput(
   brain.reaction -= dt;
   brain.guardHold = Math.max(0, brain.guardHold - dt);
   brain.superCd = Math.max(0, brain.superCd - dt);
+  brain.dodgeCd = Math.max(0, brain.dodgeCd - dt);
+  brain.foeSpamScore = Math.max(0, brain.foeSpamScore - dt * 0.45);
 
-  const power = self.def.power;
-  const superReady = self.kazhap >= power.cost && brain.superCd <= 0;
-  const foeSwinging = foe.state === 'attack' && foe.t < 0.22;
-  const foeRecovering =
-    foe.state === 'hit' ||
-    foe.state === 'stunned' ||
-    (foe.state === 'attack' && foe.t > 0.2) ||
-    (foe.state === 'super' && foe.superTime > power.windup);
-  const foeAir = foe.y > 0.45;
-  const foeSuper = foe.state === 'super' && dist < foe.def.power.range + 0.5;
-  const foeDodging = foe.state === 'dodge' || foe.invuln > 0.08;
-  const cornered = Math.abs(self.x) > 3.5;
+  const foeAttackingNow = foe.state === 'attack';
+  if (foeAttackingNow && !brain.wasFoeAttacking) {
+    brain.foeSpamScore = Math.min(3, brain.foeSpamScore + (foe.repeatCount > 0 ? 1.1 : 0.45));
+  }
+  brain.wasFoeAttacking = foeAttackingNow;
 
-  // Reflexes: dodge a super, guard a string, back off from a whiffed swing.
-  if (brain.reaction <= 0 && self.state !== 'super' && self.state !== 'dodge') {
-    if (foeSuper && rand() < 0.55 + cfg.block * 0.35 && self.y < 0.05) {
-      input.dodge = true;
-      brain.reaction = 0.12;
-      brain.think = 0.14;
-      brain.intent = 'retreat';
-      brain.intentTime = 0.28;
-      return input;
-    }
-    if (foeSwinging && dist < 2.35 && rand() < cfg.block * 0.85 && brain.guardHold <= 0) {
-      brain.intent = 'block';
-      brain.intentTime = 0.22 + rand() * 0.2;
-      brain.guardHold = 0.3;
-      brain.reaction = 0.06;
-      input.block = true;
-      return input;
+  // Health-based adaptation & character personality modifiers
+  const hpRatio = self.hp / Math.max(1, self.maxHp);
+  const lowHp = hpRatio < 0.38;
+  const tactical = self.def.id === 'rajan' || self.def.id === 'valli';
+  const aggression = Math.max(
+    0.25,
+    Math.min(0.96, cfg.aggression + diff.aggressionDelta + (lowHp && !tactical ? 0.14 : 0)),
+  );
+  const blockRate = Math.max(
+    0.2,
+    Math.min(0.92, cfg.block + diff.blockDelta + (lowHp && tactical ? 0.14 : 0) + brain.foeSpamScore * 0.08),
+  );
+  const dodgeRate = Math.max(
+    0.05,
+    Math.min(0.65, diff.dodgeChance + (self.def.id === 'valli' ? 0.14 : isBoss ? 0.08 : 0)),
+  );
+
+  // Active combo chaining when our attack just landed!
+  if (self.state === 'attack' && self.attack && self.hasHit && self.comboCount < brain.comboTarget) {
+    const a = self.attack;
+    if (self.t >= a.startup + a.active && rand() < diff.comboChance) {
+      // Alternate punch -> kick or punch -> punch -> kick
+      const nextMove = a.type === 'punch' && (self.comboCount >= 2 || rand() < 0.65) ? 'kick' : 'punch';
+      if (!(self.lastAttackType === nextMove && self.repeatCount >= 1)) {
+        input[nextMove] = true;
+        brain.comboStep += 1;
+        return input;
+      }
     }
   }
 
-  // Planning pass.
-  if (brain.think <= 0) {
-    brain.think = Math.max(0.07, cfg.think * (0.7 + rand() * 0.55));
-    brain.reaction = Math.max(brain.reaction, cfg.reaction * (0.7 + rand() * 0.6));
+  const power = self.def.power;
+  const superReady = self.kazhap >= power.cost && brain.superCd <= 0 && self.superCooldown <= 0;
+  const foeSwinging = foe.state === 'attack' && foe.t < (foe.attack?.startup ?? 0.18) + 0.06;
+  const foeWhiffed =
+    foe.state === 'attack' &&
+    !foe.hasHit &&
+    foe.attack !== null &&
+    foe.t > foe.attack.startup + foe.attack.active;
+  const foeRecovering =
+    foe.state === 'hit' ||
+    foe.state === 'stunned' ||
+    foeWhiffed ||
+    (foe.state === 'dodge' && foe.invuln <= 0.02);
+  const foeAir = foe.y > 0.45;
+  const foeSuper = foe.state === 'super' && dist < foe.def.power.range + 0.5;
+  const foeDodging = foe.state === 'dodge' && foe.invuln > 0.04;
+  const cornered = Math.abs(self.x) > 3.5;
+
+  // Reflexes: dodge supers/spam, guard incoming strings, punish whiffs.
+  if (brain.reaction <= 0 && self.state !== 'super' && self.state !== 'dodge') {
+    if (foeSuper && rand() < 0.5 + blockRate * 0.35 && self.y < 0.05 && brain.dodgeCd <= 0) {
+      input.dodge = true;
+      brain.dodgeCd = 0.85;
+      brain.reaction = 0.14 * diff.reactionScale;
+      brain.think = 0.14;
+      brain.intent = 'retreat';
+      brain.intentTime = 0.25;
+      return input;
+    }
+    if (foeSwinging && dist < 2.25 && brain.guardHold <= 0) {
+      if (self.y < 0.05 && brain.dodgeCd <= 0 && (brain.foeSpamScore > 1.4 || rand() < dodgeRate * 0.45)) {
+        input.dodge = true;
+        brain.dodgeCd = 0.9;
+        brain.reaction = 0.1 * diff.reactionScale;
+        brain.intent = 'attack';
+        brain.attack = 'kick';
+        brain.intentTime = 0.25;
+        return input;
+      }
+      if (rand() < blockRate * 0.88) {
+        brain.intent = 'block';
+        brain.intentTime = 0.22 + rand() * 0.18;
+        brain.guardHold = 0.28;
+        brain.reaction = 0.07 * diff.reactionScale;
+        input.block = true;
+        return input;
+      }
+    }
+  }
+
+  // Planning pass (don't overwrite an active attack/super commitment before it fires).
+  if (brain.think <= 0 && brain.intent !== 'attack' && brain.intent !== 'super') {
+    brain.think = Math.max(0.07, cfg.think * diff.reactionScale * (0.75 + rand() * 0.5));
+    brain.reaction = Math.max(brain.reaction, cfg.reaction * diff.reactionScale * (0.7 + rand() * 0.55));
+    brain.comboTarget = rand() < diff.comboChance ? (isBoss ? 3 : 2 + (rand() < 0.45 ? 1 : 0)) : 1;
 
     if (superReady) {
       const reach = power.range * 0.94;
       const linedUp = dist <= reach && foe.y < 1.05 && !foeDodging && foe.state !== 'ko';
-      const pointBlank = dist <= reach * 0.62;
+      const pointBlank = dist <= reach * 0.65;
       if (linedUp && (foeRecovering || pointBlank || rand() < cfg.superAt)) {
         brain.intent = 'super';
         brain.fired = false;
-        brain.intentTime = 0.6;
-        brain.reaction = 0.05 + rand() * 0.09;
+        brain.intentTime = 0.55;
+        brain.reaction = (0.05 + rand() * 0.09) * diff.reactionScale;
       } else if (dist > reach) {
         brain.intent = 'approach';
-        brain.intentTime = 0.5;
+        brain.intentTime = 0.45;
       }
-    } else if (dist < 1.9 && (foeRecovering || foe.state === 'stunned')) {
+    } else if (dist < 1.95 && foeRecovering) {
       brain.intent = 'attack';
-      brain.attack = dist > 1.5 ? 'kick' : 'punch';
+      brain.attack = dist > 1.45 ? 'kick' : 'punch';
       brain.fired = false;
-      brain.reaction = 0.04 + rand() * cfg.reaction * 0.5;
+      brain.reaction = (0.04 + rand() * cfg.reaction * 0.45) * diff.reactionScale;
     } else if (foeAir && dist < 2.0) {
       brain.intent = 'attack';
       brain.attack = 'kick';
       brain.fired = false;
-      brain.reaction = 0.04 + rand() * 0.09;
-    } else if (dist > 1.75) {
-      brain.intent = rand() < cfg.aggression + 0.22 ? 'approach' : 'wait';
-      brain.intentTime = 0.45;
-    } else if (rand() < cfg.aggression) {
+      brain.reaction = 0.05 * diff.reactionScale;
+    } else if (dist > (tactical ? 2.1 : 1.75)) {
+      brain.intent = rand() < aggression + 0.18 ? 'approach' : 'wait';
+      brain.intentTime = 0.4;
+    } else if (dist < 1.05 && tactical && rand() < 0.32) {
+      // Tactical spacing: step back slightly to bait a whiff
+      brain.intent = 'retreat';
+      brain.intentTime = 0.22;
+    } else if (rand() < aggression) {
       brain.intent = 'attack';
-      brain.attack = rand() < 0.6 ? 'punch' : 'kick';
+      brain.attack = rand() < 0.65 ? 'punch' : 'kick';
       brain.fired = false;
-      brain.reaction = cfg.reaction * (0.6 + rand() * 0.7);
+      brain.reaction = cfg.reaction * diff.reactionScale * (0.6 + rand() * 0.6);
     } else if (cornered) {
       brain.intent = 'approach';
       brain.intentTime = 0.3;
@@ -142,29 +235,29 @@ export function aiInput(
     }
   }
 
-  // Close-range pressure: convert any opening the plan did not already take.
+  // Close-range whiff / counter punish
   if (brain.intent !== 'super' && brain.intent !== 'attack' && brain.reaction <= 0) {
-    if (dist < 1.9 && foeRecovering && rand() < 0.85) {
+    if (dist < 1.9 && foeRecovering && rand() < 0.8) {
       brain.intent = 'attack';
-      brain.attack = dist > 1.45 ? 'kick' : 'punch';
+      brain.attack = dist > 1.42 ? 'kick' : 'punch';
       brain.fired = false;
-      brain.reaction = 0.03;
+      brain.reaction = 0.04 * diff.reactionScale;
     } else if (foeAir && dist < 1.95) {
       brain.intent = 'attack';
       brain.attack = 'kick';
       brain.fired = false;
-      brain.reaction = 0.03;
+      brain.reaction = 0.04 * diff.reactionScale;
     }
   }
 
   switch (brain.intent) {
     case 'approach':
-      if (dist > 1.0) {
+      if (dist > 1.05) {
         if (dir > 0) input.right = true;
         else input.left = true;
       } else {
         brain.intent = 'wait';
-        brain.intentTime = 0.12;
+        brain.intentTime = 0.1;
       }
       break;
     case 'retreat':
@@ -187,7 +280,7 @@ export function aiInput(
         input.super = true;
         brain.fired = true;
         brain.superCd = 1.4;
-        brain.combo = 0;
+        brain.comboStep = 0;
         brain.intent = 'approach';
         brain.intentTime = 0.3;
       } else if (dist > power.range * 0.9) {
@@ -196,13 +289,15 @@ export function aiInput(
       }
       break;
     case 'attack': {
-      const reach = brain.attack === 'kick' ? 1.82 : 1.46;
+      const reach = brain.attack === 'kick' ? 1.82 : 1.42;
       if (brain.reaction <= 0) {
         if (dist <= reach && foe.invuln <= 0.05) {
-          input[brain.attack] = true;
-          brain.combo = brain.combo === 1 ? 0 : 1;
-          brain.intent = 'wait';
-          brain.intentTime = 0.16;
+          if (self.cooldown <= 0) {
+            input[brain.attack] = true;
+            brain.comboStep = 1;
+            brain.intent = 'wait';
+            brain.intentTime = 0.14;
+          }
         } else if (dist > reach) {
           if (dir > 0) input.right = true;
           else input.left = true;
@@ -214,10 +309,13 @@ export function aiInput(
       break;
     }
     case 'wait': {
-      // Step in while the reaction timer runs, so the CPU closes gaps.
-      if (dist > 1.55 && brain.intentTime <= 0) {
+      if (dist > 1.35 && brain.intentTime <= 0) {
         if (dir > 0) input.right = true;
         else input.left = true;
+      }
+      if (brain.intentTime <= -0.15) {
+        brain.intent = dist > 1.4 ? 'approach' : 'attack';
+        brain.attack = rand() < 0.6 ? 'punch' : 'kick';
       }
       break;
     }

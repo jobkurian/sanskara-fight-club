@@ -14,6 +14,7 @@ import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { AudioEngine } from './audio/audio';
 import { FX } from './fx/fx';
 import { UI } from './ui/ui';
+import { CinematicDirector } from './scene/cinematics';
 import './styles.css';
 
 void _unused;
@@ -33,6 +34,7 @@ class Game {
   private readonly fx: FX;
   private readonly audio: AudioEngine;
   private readonly ui: UI;
+  private readonly cinematics: CinematicDirector;
   private readonly input = new Input();
   private readonly timer = new THREE.Timer();
   private settings: GameSettings;
@@ -81,6 +83,13 @@ class Game {
     this.arena = createArena(this.scene, this.renderer);
     this.audio = new AudioEngine(this.settings);
     this.fx = new FX(this.scene, document.getElementById('fx-layer') as HTMLElement, this.settings);
+    this.cinematics = new CinematicDirector({
+      scene: this.scene,
+      camRig: this.camRig,
+      arena: this.arena,
+      fx: this.fx,
+      audio: this.audio,
+    });
 
     this.ui = new UI(
       {
@@ -143,6 +152,7 @@ class Game {
 
   // -------------------------------------------------------------- scenes
   private toTitle(): void {
+    this.cinematics.abort();
     this.state = 'title';
     this.paused = false;
     this.ui.showHUD(false);
@@ -186,6 +196,7 @@ class Game {
   }
 
   private startRound(): void {
+    this.cinematics.abort();
     const playerDef = getCharacter(this.playerId);
     const opponentId = this.campaign[this.roundIndex] ?? 'swami';
     const oppDef = getCharacter(opponentId);
@@ -193,7 +204,6 @@ class Game {
 
     const match = new Match(playerDef, oppDef, { round: this.roundIndex + 1, rounds: 4, boss });
     if (this.carryHp > 0) match.fighters[0].hp = Math.min(playerDef.hp, this.carryHp);
-    match.fighters[0].kazhap = 30;
 
     this.match = match;
     this.brain = createBrain();
@@ -336,10 +346,21 @@ class Game {
       return;
     }
 
+    if (this.cinematics.active && this.rigs) {
+      this.cinematics.update(dt, match, this.rigs);
+      this.handleEvents(match.drain());
+      this.ui.updateHUD(match);
+      return;
+    }
+
     const playerInput = this.input.playerInput();
-    const cpuInput = aiInput(f1, f0, dt, this.brain, Math.random);
+    const cpuInput = aiInput(f1, f0, dt, this.brain, Math.random, match.round);
     match.update(dt, playerInput, cpuInput);
     this.handleEvents(match.drain());
+    if (this.cinematics.active && this.rigs) {
+      this.ui.updateHUD(match);
+      return;
+    }
     this.syncRigs(dt);
     this.ui.updateHUD(match);
 
@@ -419,33 +440,15 @@ class Game {
         case 'jump':
           this.audio.sfx('jump');
           break;
+        case 'combo':
+          if (ev.finisher) {
+            this.fx.text('FINISHER!', 'damage');
+          }
+          break;
         case 'super-start': {
-          const attacker = match.fighters[ev.by];
-          const defender = match.fighters[ev.by === 0 ? 1 : 0];
-          const kind = ev.power.kind;
-          this.audio.powerSound(kind);
-          this.audio.sfx('charge');
-          this.audio.say(ev.power.voice, attacker.def.voice.pitch, attacker.def.voice.rate);
-          this.fx.superText(ev.power.text, kind);
-          this.fx.burst(attacker.x, 1.2, 0.3, ev.power.color, 34, 4.5);
-          this.fx.ringBurst(attacker.x, 1.15, 0.3, ev.power.color, 1.2);
-          this.fx.speedLines(attacker.x, 1.35, 0.2, ev.power.color, 18);
-          if (kind === 'smash') this.fx.comicStar(attacker.x, 1.55, 0.3, 0xffd23f);
-          if (kind === 'shock') this.fx.electricArcs(attacker.x, 1.35, 0.25, ev.power.color);
-          if (kind === 'rage') this.fx.rageRays(attacker.x, 1.3, 0.25, ev.power.color);
-          this.focusX = attacker.x;
-          this.focusTimer = 1.0;
-          if (kind === 'shock') this.fx.lightning(attacker.x, defender.x, 1.25, ev.power.color);
-          if (kind === 'rage') this.fx.overlay('rage', 1300);
-          if (kind === 'brainwash') {
-            this.fx.overlay('brainwash', 2400);
-            this.fx.bubbles(attacker.x, 1.4, 0.2);
+          if (this.rigs) {
+            this.cinematics.start(ev.by, match, this.rigs);
           }
-          if (kind === 'phone') {
-            this.fx.overlay('glitch', 650);
-            this.fx.phoneWaves(attacker.x + 0.3, 1.3, 0.3, 0xb56cff);
-          }
-          this.fx.flash();
           break;
         }
         case 'super-hit': {
@@ -458,22 +461,6 @@ class Game {
           this.fx.speedLines(defender.x, 1.3, 0.3, ev.power.color, 26);
           this.fx.cross(defender.x, 1.3, 0.25, 0xffffff);
           this.audio.sfx('impact');
-          if (kind === 'smash') this.fx.comicStar(defender.x, 1.35, 0.35, 0xffd23f);
-          if (kind === 'shock') {
-            this.fx.overlay('glitch', 800);
-            this.audio.sfx('shock');
-            this.fx.lightning(defender.x - 1.4, defender.x + 1.4, 1.2, 0x9fe8ff);
-            this.fx.electricArcs(defender.x, 1.2, 0.3, 0x9fe8ff);
-          }
-          if (kind === 'rage') {
-            this.fx.overlay('rage', 900);
-            this.fx.rageRays(defender.x, 1.2, 0.3, 0xff4030);
-          }
-          if (kind === 'phone') this.fx.phoneWaves(defender.x, 1.2, 0.4, 0xb56cff);
-          if (kind === 'brainwash') {
-            this.fx.overlay('brainwash', 2400);
-            this.fx.bubbles(defender.x, 1.2, 0.3);
-          }
           this.camRig.addTrauma(0.9);
           this.fx.flash();
           break;
@@ -523,6 +510,7 @@ class Game {
 
   // -------------------------------------------------------------- ending
   private beginEnding(): void {
+    this.cinematics.abort();
     this.state = 'ending';
     this.paused = false;
     this.endingT = 0;

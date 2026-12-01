@@ -10,6 +10,8 @@ export class CameraRig {
   private look = new THREE.Vector3(0, 1.4, 0);
   private targetPos = this.pos.clone();
   private targetLook = this.look.clone();
+  private targetFov = 44;
+  private lerpSpeed = 5.5;
   private trauma = 0;
   private time = 0;
   shakeScale = 1;
@@ -34,12 +36,53 @@ export class CameraRig {
     const pull = Math.min(2.2, Math.max(0, spread - 2) * 0.28);
     this.targetPos.set(midX * 0.36, 3.55 + jumping * 0.3, 7.9 + pull);
     this.targetLook.set(midX * 0.5, 1.5 + jumping * 0.2, 0);
+    this.targetFov = 44;
+    this.lerpSpeed = 5.5;
   }
 
   /** Push in on one fighter for a super or a boss entrance. */
   focusOn(x: number, y = 1.2, distance = 4.2, height = 2.2): void {
     this.targetPos.set(x * 0.7 + 0.9, height, distance);
     this.targetLook.set(x * 0.8, y, 0);
+    this.targetFov = 44;
+    this.lerpSpeed = 6.5;
+  }
+
+  /** Instant camera cut (no interpolation) for dramatic fight-game shot changes. */
+  cutTo(pos: THREE.Vector3, look: THREE.Vector3, fov = 44): void {
+    this.pos.copy(pos);
+    this.look.copy(look);
+    this.targetPos.copy(pos);
+    this.targetLook.copy(look);
+    this.targetFov = fov;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Smooth cinematic camera move with custom speed & FOV. */
+  moveCinematic(pos: THREE.Vector3, look: THREE.Vector3, speed = 7.5, fov = 44): void {
+    this.targetPos.copy(pos);
+    this.targetLook.copy(look);
+    this.lerpSpeed = speed;
+    this.targetFov = fov;
+  }
+
+  /** Orbit around a world point. */
+  orbitAround(centerX: number, centerY: number, centerZ: number, radius: number, height: number, angle: number, fov = 42, snap = false): void {
+    const p = new THREE.Vector3(
+      centerX + Math.sin(angle) * radius,
+      height,
+      centerZ + Math.cos(angle) * radius,
+    );
+    const l = new THREE.Vector3(centerX, centerY, centerZ);
+    if (snap) this.cutTo(p, l, fov);
+    else this.moveCinematic(p, l, 12, fov);
+  }
+
+  /** Reset FOV and lerp speed back to gameplay defaults. */
+  resetGameplay(): void {
+    this.targetFov = 44;
+    this.lerpSpeed = 6.5;
   }
 
   /** Slow orbit over the classroom for menus. */
@@ -64,9 +107,14 @@ export class CameraRig {
   update(dt: number): void {
     this.time += dt;
     this.trauma = Math.max(0, this.trauma - dt * 1.7);
-    const k = 1 - Math.exp(-5.5 * dt);
+    const k = 1 - Math.exp(-this.lerpSpeed * dt);
     this.pos.lerp(this.targetPos, k);
     this.look.lerp(this.targetLook, k);
+
+    if (Math.abs(this.camera.fov - this.targetFov) > 0.05) {
+      this.camera.fov += (this.targetFov - this.camera.fov) * k;
+      this.camera.updateProjectionMatrix();
+    }
 
     const amt = this.trauma * this.trauma * this.shakeScale;
     const sx = (Math.sin(this.time * 47.3) * 0.32 + Math.sin(this.time * 29.1) * 0.18) * amt;

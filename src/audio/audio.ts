@@ -19,7 +19,10 @@ export type SfxName =
   | 'scream'
   | 'brainwash'
   | 'win'
-  | 'crowd';
+  | 'crowd'
+  | 'bassdrop'
+  | 'unlock'
+  | 'crackle';
 
 interface TrackDef {
   bpm: number;
@@ -288,6 +291,21 @@ export class AudioEngine {
         this.noise(t, 1.1, 1400, 0.18, 0.5);
         this.noise(t + 0.1, 0.9, 2400, 0.1, 0.4);
         break;
+      case 'bassdrop':
+        this.tone(t, 140, 0.65, 'sine', 0.55, { slideTo: 32 });
+        this.tone(t, 90, 0.5, 'triangle', 0.4, { slideTo: 28 });
+        this.noise(t, 0.18, 350, 0.28, 0.7);
+        break;
+      case 'unlock':
+        this.tone(t, 1200, 0.05, 'sine', 0.16);
+        this.tone(t + 0.06, 1650, 0.07, 'sine', 0.18);
+        break;
+      case 'crackle':
+        for (let i = 0; i < 5; i++) {
+          this.noise(t + i * 0.08, 0.045, 3800 + i * 350, 0.24, 1.8);
+          this.tone(t + i * 0.08, 420 + (i % 2) * 280, 0.04, 'square', 0.1);
+        }
+        break;
     }
   }
 
@@ -345,6 +363,10 @@ export class AudioEngine {
     this.musicBus.gain.linearRampToValueAtTime(base * 0.32, now + 0.1);
     this.musicBus.gain.setValueAtTime(base * 0.32, now + Math.max(0.3, seconds - 0.5));
     this.musicBus.gain.linearRampToValueAtTime(base, now + seconds);
+  }
+
+  getTrack(): TrackName {
+    return this.track;
   }
 
   // ------------------------------------------------------------ music

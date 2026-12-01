@@ -18,9 +18,10 @@
             <div class="bar health"><div class="ghost" id="p1hpGhost"></div><div class="fill" id="p1hp"></div></div>
             <div class="bar kazhap" id="p1kzBar">
               <div class="fill" id="p1kz"></div>
-              <span class="kz-text">KAZHAP</span>
+              <span class="kz-text">KAZHAP <b id="p1kzVal">0</b>/100</span>
             </div>
             <div class="ready hidden" id="p1ready">SUPER READY &middot; L</div>
+            <div id="comboLeft" class="combo-box left hidden"><span class="combo-count">COMBO x2</span><span class="combo-hits">2 HITS!</span></div>
           </div>
 
           <div class="center-hud">
@@ -34,9 +35,10 @@
             <div class="bar health"><div class="ghost" id="p2hpGhost"></div><div class="fill" id="p2hp"></div></div>
             <div class="bar kazhap" id="p2kzBar">
               <div class="fill" id="p2kz"></div>
-              <span class="kz-text">KAZHAP</span>
+              <span class="kz-text">KAZHAP <b id="p2kzVal">0</b>/100</span>
             </div>
             <div class="ready hidden" id="p2ready">SUPER READY</div>
+            <div id="comboRight" class="combo-box right hidden"><span class="combo-count">COMBO x2</span><span class="combo-hits">2 HITS!</span></div>
           </div>
         </div>
 
@@ -111,9 +113,9 @@
               <div><kbd>ESC</kbd><span>Pause</span></div>
             </div>
             <ul class="rules">
-              <li><b>KAZHAP BAR</b> fills over time and with every landed hit. At 50 you can fire your superpower.</li>
+              <li><b>KAZHAP BAR</b> charges through landed punches, kicks, combo finishers and blocks. At 100 you can unleash your ultimate.</li>
+              <li>Chain varied punches and kicks for combos! Spamming the same move reduces damage and slows recovery.</li>
               <li>Win all four rounds. King Swami is always the final boss and takes less damage.</li>
-              <li>Voices, music and effects live under <b>Settings</b>.</li>
             </ul>
             <button id="btnHowBack" class="btn">BACK</button>
           </div>

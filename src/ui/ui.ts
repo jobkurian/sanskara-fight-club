@@ -58,8 +58,13 @@ export class UI {
   private readonly p2kz = el('p2kz');
   private readonly p1kzBar = el('p1kzBar');
   private readonly p2kzBar = el('p2kzBar');
+  private readonly p1kzVal = el('p1kzVal');
+  private readonly p2kzVal = el('p2kzVal');
   private readonly p1ready = el('p1ready');
   private readonly p2ready = el('p2ready');
+  private readonly comboLeft = el('comboLeft');
+  private readonly comboRight = el('comboRight');
+  private lastCombo = [0, 0];
   private readonly p1name = el('p1name');
   private readonly p2name = el('p2name');
   private readonly p1portrait = el<HTMLImageElement>('p1portrait');
@@ -240,11 +245,14 @@ export class UI {
     }
     this.setHealth(this.p1hp, this.p1hpGhost, 1);
     this.setHealth(this.p2hp, this.p2hpGhost, 1);
-    this.setKazhap(this.p1kz, 0.2);
-    this.setKazhap(this.p2kz, 0.2);
+    this.setKazhap(this.p1kz, 0);
+    this.setKazhap(this.p2kz, 0);
     this.lastTimer = -1;
     this.lastReady = [false, false];
     this.lastFull = [false, false];
+    this.lastCombo = [0, 0];
+    this.comboLeft.classList.add('hidden');
+    this.comboRight.classList.add('hidden');
     this.updateHUD(match);
   }
 
@@ -267,9 +275,13 @@ export class UI {
     this.setHealth(this.p2hp, this.p2hpGhost, b.hp / b.maxHp);
     this.setKazhap(this.p1kz, a.kazhap / 100);
     this.setKazhap(this.p2kz, b.kazhap / 100);
+    this.p1kzVal.textContent = String(Math.floor(a.kazhap));
+    this.p2kzVal.textContent = String(Math.floor(b.kazhap));
 
     const full0 = a.kazhap >= 100;
     const full1 = b.kazhap >= 100;
+    this.p1kzBar.classList.toggle('depleted', a.kazhap < 5);
+    this.p2kzBar.classList.toggle('depleted', b.kazhap < 5);
     if (full0 !== this.lastFull[0]) {
       this.p1kzBar.classList.toggle('full', full0);
       this.lastFull[0] = full0;
@@ -278,6 +290,9 @@ export class UI {
       this.p2kzBar.classList.toggle('full', full1);
       this.lastFull[1] = full1;
     }
+
+    this.updateComboBox(this.comboLeft, 0, a.comboCount);
+    this.updateComboBox(this.comboRight, 1, b.comboCount);
 
     const ready0 = a.kazhap >= a.def.power.cost;
     const ready1 = b.kazhap >= b.def.power.cost;
@@ -296,6 +311,24 @@ export class UI {
       this.timerEl.style.color = t <= 10 ? '#ff6a4d' : '';
       this.lastTimer = t;
     }
+  }
+
+  private updateComboBox(box: HTMLElement, side: 0 | 1, count: number): void {
+    if (count === this.lastCombo[side]) return;
+    this.lastCombo[side] = count;
+    if (count < 2) {
+      box.classList.add('hidden');
+      return;
+    }
+    const countEl = box.querySelector('.combo-count');
+    const hitsEl = box.querySelector('.combo-hits');
+    if (countEl) countEl.textContent = `COMBO x${count}`;
+    if (hitsEl) hitsEl.textContent = `${count} HITS!`;
+    box.classList.remove('hidden');
+    // re-trigger pop animation
+    box.style.animation = 'none';
+    void box.offsetWidth;
+    box.style.animation = '';
   }
 
   countdown(main: string, sub: string): void {

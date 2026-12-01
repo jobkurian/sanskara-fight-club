@@ -45,25 +45,27 @@ section('Normal attacks');
   m.fighters[0].x = -0.6;
   m.fighters[1].x = 0.6;
   const hp = m.fighters[1].hp;
-  step(m, press({ punch: true }), noInput(), 40);
+  step(m, press({ punch: true }), noInput(), 45);
   check('punch damages an idle opponent', m.fighters[1].hp < hp, `hp ${m.fighters[1].hp.toFixed(1)}`);
-  check('punch builds kazhap', m.fighters[0].kazhap > 20, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('punch builds +3 kazhap', Math.abs(m.fighters[0].kazhap - 3) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
   m.fighters[0].x = -0.6;
   m.fighters[1].x = 0.9;
   const hp = m.fighters[1].hp;
-  step(m, press({ kick: true }), noInput(), 45);
+  step(m, press({ kick: true }), noInput(), 60);
   check('kick damages from kick range', m.fighters[1].hp < hp, `hp ${m.fighters[1].hp.toFixed(1)}`);
+  check('kick builds +5 kazhap', Math.abs(m.fighters[0].kazhap - 5) < 0.001, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
 }
 {
   const m = freshMatch();
   m.fighters[0].x = -4;
   m.fighters[1].x = 4;
   const hp = m.fighters[1].hp;
-  step(m, press({ punch: true }), noInput(), 40);
+  step(m, press({ punch: true }), noInput(), 45);
   check('punch whiffs at long range', Math.abs(m.fighters[1].hp - hp) < 0.001);
+  check('missed attack gives 0 kazhap', m.fighters[0].kazhap === 0, `kazhap ${m.fighters[0].kazhap}`);
 }
 
 // ---------------------------------------------------------------- block / dodge
@@ -72,15 +74,16 @@ section('Defence');
   const m = freshMatch();
   m.fighters[0].x = -0.6;
   m.fighters[1].x = 0.6;
-  m.fighters[0].kazhap = 20;
-  step(m, press({ punch: true }), press({ block: true }), 40);
+  m.fighters[0].kazhap = 0;
+  step(m, press({ punch: true }), press({ block: true }), 45);
   const blockedLoss = 100 - m.fighters[1].hp;
   const m2 = freshMatch();
   m2.fighters[0].x = -0.6;
   m2.fighters[1].x = 0.6;
-  step(m2, press({ punch: true }), noInput(), 40);
+  step(m2, press({ punch: true }), noInput(), 45);
   const rawLoss = 100 - m2.fighters[1].hp;
   check('block reduces damage', blockedLoss > 0 && blockedLoss < rawLoss * 0.35, `${blockedLoss.toFixed(2)} vs ${rawLoss.toFixed(2)}`);
+  check('successful block awards +1 kazhap', m.fighters[1].kazhap === 1, `def kazhap ${m.fighters[1].kazhap}`);
 }
 {
   const m = freshMatch();
@@ -92,29 +95,82 @@ section('Defence');
   step(m, press({ punch: true }), press({ dodge: true }), 30);
   check('dodge i-frames avoid damage', Math.abs(m.fighters[1].hp - hp) < 0.001);
 }
+{
+  const m = freshMatch();
+  m.fighters[1].dodgeCooldown = 0.5;
+  step(m, noInput(), press({ dodge: true }), 5);
+  check('dodge cooldown prevents spam', m.fighters[1].state !== 'dodge');
+}
+
+// ---------------------------------------------------------------- anti-spam & combos
+section('Anti-spam & Combos');
+{
+  const m = freshMatch();
+  m.fighters[0].x = -0.6;
+  m.fighters[1].x = 0.6;
+  let hits = 0;
+  for (let i = 0; i < 45; i++) {
+    m.update(1 / 60, press({ kick: true }), noInput());
+    for (const ev of m.drain()) {
+      if (ev.type === 'hit') hits++;
+    }
+  }
+  check('holding K cannot create unlimited kicks', hits === 1, `hits ${hits}`);
+}
+{
+  const m = freshMatch();
+  m.fighters[0].x = -0.35;
+  m.fighters[1].x = 0.35;
+  let maxCombo = 0;
+  let stepIdx = 0;
+  // Chain punch -> punch -> kick using the real hit-confirm chain window
+  for (let i = 0; i < 110; i++) {
+    const f0 = m.fighters[0];
+    let inp = noInput();
+    if (i === 0) {
+      inp = press({ punch: true });
+      stepIdx = 1;
+    } else if (f0.state === 'attack' && f0.attack && f0.hasHit && f0.t >= f0.attack.startup + f0.attack.active) {
+      if (stepIdx === 1) {
+        inp = press({ punch: true });
+        stepIdx = 2;
+      } else if (stepIdx === 2) {
+        inp = press({ kick: true });
+        stepIdx = 3;
+      }
+    }
+    m.update(1 / 60, inp, noInput());
+    maxCombo = Math.max(maxCombo, f0.comboCount);
+  }
+  check('varied combo reaches 3 hits', maxCombo >= 3, `combo ${maxCombo}`);
+  check('combo finisher awards +7 kazhap bonus', m.fighters[0].kazhap >= 12, `kazhap ${m.fighters[0].kazhap}`);
+}
 
 // ---------------------------------------------------------------- kazhap
 section('Kazhap bar');
 {
   const m = freshMatch();
-  m.fighters[0].kazhap = 0;
+  m.fighters[0].kazhap = 80;
   step(m, press({ super: true }), noInput(), 10);
-  check('super is blocked below 50 kazhap', m.fighters[0].state !== 'super');
+  check('super is blocked below 100 kazhap', m.fighters[0].state !== 'super');
   const before = m.fighters[0].kazhap;
   step(m, noInput(), noInput(), 120);
-  check('kazhap recharges over time', m.fighters[0].kazhap > before, `${before.toFixed(1)} -> ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('kazhap does NOT auto-regenerate over time', Math.abs(m.fighters[0].kazhap - before) < 0.001, `${before} -> ${m.fighters[0].kazhap}`);
 }
 {
   const m = freshMatch();
   m.fighters[0].kazhap = 100;
   m.fighters[0].x = -0.6;
   m.fighters[1].x = 0.4;
-  let lowest = 100;
+  let activations = 0;
   for (let i = 0; i < 120; i++) {
-    m.update(1 / 60, i === 0 ? press({ super: true }) : noInput(), noInput());
-    lowest = Math.min(lowest, m.fighters[0].kazhap);
+    m.update(1 / 60, press({ super: true }), noInput());
+    for (const ev of m.drain()) {
+      if (ev.type === 'super-start') activations++;
+    }
   }
-  check('super consumes kazhap', lowest < 55, `lowest kazhap ${lowest.toFixed(1)}`);
+  check('super consumes all 100 kazhap', m.fighters[0].kazhap === 0, `kazhap ${m.fighters[0].kazhap}`);
+  check('holding L cannot activate repeated supers', activations === 1, `activations ${activations}`);
 }
 
 // ---------------------------------------------------------------- supers
@@ -137,6 +193,7 @@ for (const id of ['roy', 'rajan', 'sunitha', 'valli', 'swami'] as const) {
   check(`${def.name} super activates`, supers === 1, `activations ${supers}`);
   check(`${def.name} super connects`, hits === 1, `hits ${hits}`);
   check(`${def.name} super damages`, m.fighters[1].hp < getCharacter('rajan').hp, `foe hp ${m.fighters[1].hp.toFixed(1)}`);
+  check(`${def.name} cinematic < 10s`, def.power.cinematicDuration > 5 && def.power.cinematicDuration < 10, `${def.power.cinematicDuration}s`);
 }
 
 // ---------------------------------------------------------------- boss tuning

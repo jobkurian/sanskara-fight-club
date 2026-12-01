@@ -5,8 +5,12 @@ export const GRAVITY = 26;
 export const JUMP_SPEED = 8.2;
 export const ARENA_HALF = 4.5;
 export const BODY_RADIUS = 0.62;
-export const KAZHAP_REGEN = 6;
+export const KAZHAP_REGEN = 0;
 export const MATCH_TIME = 99;
+export const COMBO_WINDOW_TIME = 1.35;
+export const DODGE_DURATION = 0.36;
+export const DODGE_IFRAMES = 0.24;
+export const DODGE_COOLDOWN = 0.65;
 
 export type FighterState =
   | 'idle'
@@ -42,6 +46,15 @@ export interface Fighter {
   flash: number;
   superTime: number;
   superDone: boolean;
+  superCooldown: number;
+  dodgeCooldown: number;
+  counterWindow: number;
+  lastAttackType: 'punch' | 'kick' | null;
+  repeatCount: number;
+  repeatTimer: number;
+  comboCount: number;
+  comboTimer: number;
+  comboHistory: ('punch' | 'kick')[];
   prev: InputState;
 }
 
@@ -58,6 +71,7 @@ export interface MatchEventHit {
 
 export type MatchEvent =
   | MatchEventHit
+  | { type: 'combo'; by: 0 | 1; count: number; finisher: boolean }
   | { type: 'super-start'; by: 0 | 1; power: CharacterDef['power'] }
   | { type: 'super-hit'; by: 0 | 1; power: CharacterDef['power']; hit: boolean }
   | { type: 'stun'; by: 0 | 1; duration: number }
@@ -81,7 +95,7 @@ export function createFighter(def: CharacterDef, side: 0 | 1): Fighter {
     facing: side === 0 ? 1 : -1,
     hp: def.hp,
     maxHp: def.hp,
-    kazhap: 20,
+    kazhap: 0,
     state: 'idle',
     t: 0,
     attack: null,
@@ -92,6 +106,15 @@ export function createFighter(def: CharacterDef, side: 0 | 1): Fighter {
     flash: 0,
     superTime: 0,
     superDone: false,
+    superCooldown: 0,
+    dodgeCooldown: 0,
+    counterWindow: 0,
+    lastAttackType: null,
+    repeatCount: 0,
+    repeatTimer: 0,
+    comboCount: 0,
+    comboTimer: 0,
+    comboHistory: [],
     prev: noInput(),
   };
 }
@@ -101,30 +124,46 @@ export function attackFor(f: Fighter, type: 'punch' | 'kick'): AttackDef {
     return {
       type,
       name: f.def.punchName,
-      startup: 0.09,
-      active: 0.08,
-      recovery: 0.14,
-      reach: 1.38,
+      startup: 0.16,
+      active: 0.10,
+      recovery: 0.28,
+      reach: 1.42,
       damage: 6,
-      knockback: 2.4,
-      cooldown: 0.26,
+      knockback: 1.45,
+      cooldown: 0.08,
     };
   }
   return {
     type,
     name: f.def.kickName,
-    startup: 0.17,
-    active: 0.11,
-    recovery: 0.28,
-    reach: 1.78,
+    startup: 0.26,
+    active: 0.12,
+    recovery: 0.42,
+    reach: 1.82,
     damage: 10,
-    knockback: 4.4,
-    cooldown: 0.48,
+    knockback: 4.3,
+    cooldown: 0.12,
   };
 }
 
 function startAttack(f: Fighter, type: 'punch' | 'kick'): void {
   const a = attackFor(f, type);
+  if (f.lastAttackType === type && f.repeatTimer > 0) {
+    f.repeatCount = Math.min(4, f.repeatCount + 1);
+  } else {
+    f.repeatCount = 0;
+  }
+  f.lastAttackType = type;
+  f.repeatTimer = 1.4;
+
+  // Apply diminishing returns / longer recovery for repeated same-type attacks
+  if (f.repeatCount === 1) {
+    a.recovery += 0.06;
+  } else if (f.repeatCount >= 2) {
+    a.recovery += 0.16;
+    a.cooldown += 0.08;
+  }
+
   f.attack = a;
   f.state = 'attack';
   f.t = 0;
@@ -139,6 +178,7 @@ function startSuper(f: Fighter, ctx: CombatContext): void {
   f.t = 0;
   f.superTime = 0;
   f.superDone = false;
+  f.superCooldown = 0.45;
   f.vx = 0;
   f.invuln = Math.max(f.invuln, p.windup * 0.9);
   ctx.events.push({ type: 'super-start', by: f.side, power: p });
@@ -157,10 +197,25 @@ export function dealDamage(
   heavy: boolean,
   isSuper = false,
 ): boolean {
-  if (def.state === 'ko' || def.invuln > 0) return false;
+  if (def.state === 'ko') return false;
+  if (def.invuln > 0) {
+    if (def.state === 'dodge') {
+      def.counterWindow = 0.65;
+    }
+    return false;
+  }
   const blocked = !isSuper && def.state === 'block' && def.y < 0.35;
   let dmg = raw * att.def.damage * def.def.defense;
-  if (blocked) dmg *= 0.2;
+  if (blocked) {
+    dmg *= heavy ? 0.3 : 0.2;
+  } else if (!isSuper) {
+    if (att.counterWindow > 0) {
+      dmg *= 1.25;
+      att.counterWindow = 0;
+    }
+    const repeatScale = att.repeatCount === 0 ? 1 : att.repeatCount === 1 ? 0.78 : 0.55;
+    dmg *= repeatScale;
+  }
   def.hp = Math.max(0, def.hp - dmg);
   const dir: 1 | -1 = def.x >= att.x ? 1 : -1;
   const weight = Math.max(0.7, def.def.weight);
@@ -171,9 +226,45 @@ export function dealDamage(
     def.t = 0;
     def.stun = Math.max(def.stun, heavy ? 0.34 : 0.18);
     def.attack = null;
+    def.comboCount = 0;
+    def.comboTimer = 0;
+    def.comboHistory = [];
+  } else {
+    // Successful block awards +1 Kazhap to the defender
+    def.kazhap = Math.min(100, def.kazhap + 1);
   }
   ctx.hitstop = Math.max(ctx.hitstop, heavy ? 0.085 : 0.055);
-  att.kazhap = Math.min(100, att.kazhap + (blocked ? 2 : 4));
+
+  if (!isSuper && !blocked) {
+    if (att.comboTimer <= 0) {
+      att.comboCount = 0;
+      att.comboHistory = [];
+    }
+    att.comboCount += 1;
+    att.comboTimer = COMBO_WINDOW_TIME;
+    const moveType = att.attack?.type ?? (heavy ? 'kick' : 'punch');
+    att.comboHistory.push(moveType);
+
+    const hasMix = att.comboHistory.includes('punch') && att.comboHistory.includes('kick');
+    const isFinisher = att.comboCount >= 3 && hasMix && att.repeatCount < 2 && att.comboCount % 3 === 0;
+
+    let gain = 0;
+    if (isFinisher) {
+      gain = 7;
+    } else {
+      const base = heavy ? 5 : 3;
+      if (att.repeatCount === 0) gain = base;
+      else if (att.repeatCount === 1) gain = Math.max(1, Math.round(base * 0.65));
+      else if (att.repeatCount === 2) gain = 1;
+      else gain = 0;
+    }
+    att.kazhap = Math.min(100, att.kazhap + gain);
+
+    if (att.comboCount >= 2) {
+      ctx.events.push({ type: 'combo', by: att.side, count: att.comboCount, finisher: isFinisher });
+    }
+  }
+
   ctx.events.push({
     type: 'hit',
     by: att.side,
@@ -198,8 +289,20 @@ export function updateFighter(
   f.cooldown = Math.max(0, f.cooldown - dt);
   f.invuln = Math.max(0, f.invuln - dt);
   f.flash = Math.max(0, f.flash - dt * 4);
+  f.superCooldown = Math.max(0, f.superCooldown - dt);
+  f.dodgeCooldown = Math.max(0, f.dodgeCooldown - dt);
+  f.counterWindow = Math.max(0, f.counterWindow - dt);
+  f.repeatTimer = Math.max(0, f.repeatTimer - dt);
+  if (f.repeatTimer <= 0) f.repeatCount = 0;
+  if (f.comboTimer > 0) {
+    f.comboTimer = Math.max(0, f.comboTimer - dt);
+    if (f.comboTimer <= 0) {
+      f.comboCount = 0;
+      f.comboHistory = [];
+    }
+  }
   f.superTime = f.state === 'super' ? f.superTime + dt : f.superTime;
-  if (f.state !== 'ko' && f.state !== 'victory') {
+  if (KAZHAP_REGEN > 0 && f.state !== 'ko' && f.state !== 'victory') {
     f.kazhap = Math.min(100, f.kazhap + KAZHAP_REGEN * dt);
   }
   if (f.state !== 'ko') f.facing = foe.x >= f.x ? 1 : -1;
@@ -230,7 +333,7 @@ export function updateFighter(
       f.t = 0;
     }
   } else if (f.state === 'dodge') {
-    if (f.t > 0.34) {
+    if (f.t >= DODGE_DURATION) {
       f.state = 'idle';
       f.t = 0;
     }
@@ -242,7 +345,23 @@ export function updateFighter(
         if (dealDamage(f, foe, a.damage, a.knockback, ctx, a.type === 'kick')) f.hasHit = true;
       }
     }
-    if (f.t >= a.startup + a.active + a.recovery) {
+    // Combo chain window: after landing a hit and finishing active frames, allow chaining
+    // into a follow-up attack (preventing 3+ identical spam in a row).
+    const inChainWindow = f.hasHit && f.t >= a.startup + a.active && f.t < a.startup + a.active + a.recovery;
+    if (inChainWindow && f.comboCount < 4) {
+      const canPunch = pressed.punch && !(f.lastAttackType === 'punch' && f.repeatCount >= 1);
+      const canKick = pressed.kick && !(f.lastAttackType === 'kick' && f.repeatCount >= 1);
+      if (canPunch) {
+        startAttack(f, 'punch');
+      } else if (canKick) {
+        startAttack(f, 'kick');
+      }
+    }
+    if (f.state === 'attack' && f.attack && f.t >= a.startup + a.active + a.recovery) {
+      if (!f.hasHit) {
+        // Missed attack: full recovery completed + brief whiff vulnerability
+        f.cooldown = Math.max(f.cooldown, 0.14);
+      }
       f.state = grounded ? 'idle' : 'jump';
       f.attack = null;
       f.t = 0;
@@ -293,13 +412,17 @@ export function updateFighter(
         f.t = 0;
         ctx.events.push({ type: 'jump', by: f.side });
       }
-      if (pressed.punch && f.cooldown <= 0) startAttack(f, 'punch');
-      else if (pressed.kick && f.cooldown <= 0) startAttack(f, 'kick');
-      else if (pressed.sup && f.kazhap >= f.def.power.cost) startSuper(f, ctx);
-      else if (pressed.dodge && grounded) {
+      if (pressed.sup && grounded && f.kazhap >= f.def.power.cost && f.superCooldown <= 0) {
+        startSuper(f, ctx);
+      } else if (pressed.punch && f.cooldown <= 0) {
+        startAttack(f, 'punch');
+      } else if (pressed.kick && f.cooldown <= 0) {
+        startAttack(f, 'kick');
+      } else if (pressed.dodge && grounded && f.dodgeCooldown <= 0) {
         f.state = 'dodge';
         f.t = 0;
-        f.invuln = Math.max(f.invuln, 0.32);
+        f.invuln = Math.max(f.invuln, DODGE_IFRAMES);
+        f.dodgeCooldown = DODGE_COOLDOWN;
       }
     }
   }
@@ -425,5 +548,53 @@ export class Match implements CombatContext {
     const out = this.events;
     this.events = [];
     return out;
+  }
+
+  /**
+   * Called by the cinematic director at the exact impact timestamp of an ultimate.
+   * Ensures damage, stun, and knockback are applied once during the frozen cutscene.
+   */
+  resolveSuperHit(by: 0 | 1): boolean {
+    const att = this.fighters[by];
+    const def = this.fighters[by === 0 ? 1 : 0];
+    const p = att.def.power;
+    if (att.superDone) return false;
+    att.superDone = true;
+    // During cinematic ultimates, the attacker closes in or strikes across the arena
+    const inRange = Math.abs(def.x - att.x) <= p.range + 1.5;
+    if (inRange) {
+      // Bypass dodge invuln if it was already expired, or respect active dodge
+      dealDamage(att, def, p.damage, p.knockback, this, true, true);
+      if (p.stun > 0 && def.state !== 'ko') {
+        def.state = 'stunned';
+        def.stun = p.stun;
+        def.t = 0;
+        this.events.push({ type: 'stun', by: att.side, duration: p.stun });
+      }
+    }
+    this.events.push({ type: 'super-hit', by: att.side, power: p, hit: inRange });
+    return inRange;
+  }
+
+  /**
+   * Called by the cinematic director when the cutscene ends.
+   * Restores attacker/defender to valid combat states and checks for KO.
+   */
+  finishSuper(by: 0 | 1): void {
+    const att = this.fighters[by];
+    const def = this.fighters[by === 0 ? 1 : 0];
+    if (att.state === 'super') {
+      att.state = att.y <= 0.001 ? 'idle' : 'jump';
+      att.t = 0;
+      att.cooldown = 0.25;
+      att.superCooldown = 0.45;
+      att.invuln = 0;
+    }
+    // Keep defender within arena bounds after cinematic knockback
+    def.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, def.x));
+    att.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, att.x));
+    if (this.phase === 'fight' && (att.hp <= 0 || def.hp <= 0)) {
+      this.finish('ko');
+    }
   }
 }

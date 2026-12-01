@@ -10,10 +10,18 @@ import {
   wainscotTexture,
 } from './textures';
 
+export interface CinematicEnv {
+  flicker?: number;
+  deskShake?: number;
+  darkness?: number;
+  tintColor?: number;
+}
+
 export interface Arena {
   group: THREE.Group;
   update(dt: number): void;
   setBossMode(on: boolean): void;
+  setCinematicEnv(env: CinematicEnv | null): void;
 }
 
 export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Arena {
@@ -219,6 +227,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
 
   // tube lights + fans
   const tubeMat = new THREE.MeshBasicMaterial({ color: 0xfff8e6 });
+  const lamps: THREE.PointLight[] = [];
   for (let i = 0; i < 4; i++) {
     const x = i < 2 ? -6.5 : 3.5;
     const z = -4 + (i % 2) * 5.5;
@@ -226,6 +235,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     const lamp = new THREE.PointLight(0xfff0d0, 26, 16, 2);
     lamp.position.set(x, 8.2, z);
     group.add(lamp);
+    lamps.push(lamp);
   }
 
   const fans: THREE.Group[] = [];
@@ -302,11 +312,13 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     [-4, 6.4, Math.PI * 0.95],
     [4, 6.4, -Math.PI * 0.95],
   ];
+  const desks: Array<{ group: THREE.Group; baseX: number; baseZ: number; baseY: number }> = [];
   for (const [x, z, ry] of deskSpots) {
     const desk = makeDesk();
     desk.position.set(x, 0, z);
     desk.rotation.y = ry;
     group.add(desk);
+    desks.push({ group: desk, baseX: x, baseZ: z, baseY: 0 });
   }
 
   // teacher desk near the board
@@ -420,19 +432,64 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   bossLight.position.set(0, 4.5, -1.5);
   scene.add(bossLight);
 
+  const cineLight = new THREE.PointLight(0x9d7bff, 0, 22, 2);
+  cineLight.position.set(0, 4.2, 2.5);
+  scene.add(cineLight);
+
   let bossMode = false;
+  let cineEnv: CinematicEnv | null = null;
+  let envTime = 0;
 
   return {
     group,
     update(dt: number) {
+      envTime += dt;
       for (const fan of fans) fan.rotation.y += dt * 6;
-      boardSpot.intensity += ((bossMode ? 150 : 220) - boardSpot.intensity) * Math.min(1, dt * 3);
-      hemi.intensity += ((bossMode ? 0.45 : 1.35) - hemi.intensity) * Math.min(1, dt * 3);
-      key.intensity += ((bossMode ? 1.5 : 2.4) - key.intensity) * Math.min(1, dt * 3);
-      bossLight.intensity += ((bossMode ? 42 : 0) - bossLight.intensity) * Math.min(1, dt * 3);
+      const dark = cineEnv?.darkness ?? 0;
+      const flicker = cineEnv?.flicker ?? 0;
+      const flickerMul = flicker > 0 ? (Math.sin(envTime * 53) * Math.cos(envTime * 37) > -0.15 ? 1.2 : 0.08) : 1;
+
+      const targetBoard = (bossMode ? 150 : 220) * (1 - dark * 0.85) * flickerMul;
+      const targetHemi = (bossMode ? 0.45 : 1.35) * (1 - dark * 0.8) * flickerMul;
+      const targetKey = (bossMode ? 1.5 : 2.4) * (1 - dark * 0.78) * flickerMul;
+
+      boardSpot.intensity += (targetBoard - boardSpot.intensity) * Math.min(1, dt * 8);
+      hemi.intensity += (targetHemi - hemi.intensity) * Math.min(1, dt * 8);
+      key.intensity += (targetKey - key.intensity) * Math.min(1, dt * 8);
+      bossLight.intensity += ((bossMode ? 42 : 0) * (1 - dark * 0.5) - bossLight.intensity) * Math.min(1, dt * 5);
+
+      for (let i = 0; i < lamps.length; i++) {
+        const lFlick = flicker > 0 ? (Math.sin(envTime * (41 + i * 13)) > -0.2 ? 32 : 1.5) : 26;
+        lamps[i].intensity = lFlick * (1 - dark * 0.85);
+      }
+      tubeMat.color.setHex(flicker > 0 && flickerMul < 0.5 ? 0x223344 : 0xfff8e6);
+
+      if (cineEnv?.tintColor) {
+        cineLight.color.setHex(cineEnv.tintColor);
+        cineLight.intensity += (38 - cineLight.intensity) * Math.min(1, dt * 8);
+      } else {
+        cineLight.intensity += (0 - cineLight.intensity) * Math.min(1, dt * 8);
+      }
+
+      const shake = cineEnv?.deskShake ?? 0;
+      for (let i = 0; i < desks.length; i++) {
+        const d = desks[i];
+        if (shake > 0) {
+          d.group.position.set(
+            d.baseX + Math.sin(envTime * 48 + i) * 0.06 * shake,
+            d.baseY + Math.abs(Math.cos(envTime * 39 + i * 2)) * 0.05 * shake,
+            d.baseZ + Math.cos(envTime * 43 + i) * 0.06 * shake,
+          );
+        } else {
+          d.group.position.set(d.baseX, d.baseY, d.baseZ);
+        }
+      }
     },
     setBossMode(on: boolean) {
       bossMode = on;
+    },
+    setCinematicEnv(env: CinematicEnv | null) {
+      cineEnv = env;
     },
   };
 }

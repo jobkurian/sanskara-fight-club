@@ -31,6 +31,8 @@ export class FX {
     max: number;
     grow: number;
     vel?: THREE.Vector3;
+    baseScale?: number;
+    glitch?: boolean;
   }> = [];
 
   constructor(scene: THREE.Scene, layer: HTMLElement, settings: GameSettings) {
@@ -279,6 +281,64 @@ export class FX {
     }
   }
 
+  /** Enormous animated 3D comic/arcade text in world space for ultimate finishers. */
+  text3D(
+    message: string,
+    colorHex: string,
+    strokeHex: string,
+    x: number,
+    y: number,
+    z: number,
+    worldWidth = 4.6,
+    life = 2.0,
+    glitch = false,
+  ): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const fontSize = message.length > 16 ? 78 : message.length > 10 ? 96 : 128;
+      ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // 3D drop-shadow / extrusion layers
+      for (let d = 10; d >= 1; d--) {
+        ctx.fillStyle = d > 6 ? '#140c0a' : strokeHex;
+        ctx.fillText(message, canvas.width / 2 + d * 1.6, canvas.height / 2 + d * 1.6);
+      }
+
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = strokeHex;
+      ctx.strokeText(message, canvas.width / 2, canvas.height / 2);
+
+      const grad = ctx.createLinearGradient(0, 40, 0, 216);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, colorHex);
+      grad.addColorStop(1, colorHex);
+      ctx.fillStyle = grad;
+      ctx.fillText(message, canvas.width / 2, canvas.height / 2);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+      depthTest: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(worldWidth, worldWidth * 0.25), mat);
+    mesh.position.set(x, y, z);
+    mesh.renderOrder = 20;
+    mesh.scale.setScalar(0.15);
+    this.scene.add(mesh);
+    this.transients.push({ obj: mesh, life, max: life, grow: 0, baseScale: 1, glitch });
+  }
+
   private addTransient(obj: THREE.Object3D, life: number, grow: number, vel?: THREE.Vector3): void {
     this.scene.add(obj);
     this.transients.push({ obj, life, max: life, grow, vel });
@@ -401,7 +461,18 @@ export class FX {
         this.transients.splice(i, 1);
         continue;
       }
-      t.obj.scale.multiplyScalar(1 + t.grow * dt);
+      if (t.baseScale !== undefined) {
+        const elapsed = t.max - t.life;
+        const pop = Math.min(1, elapsed / 0.14);
+        const overshoot = 1 + Math.sin(pop * Math.PI) * 0.28;
+        t.obj.scale.setScalar(t.baseScale * (0.25 + 0.75 * pop) * overshoot);
+        if (t.glitch) {
+          t.obj.position.x += (Math.random() - 0.5) * 0.08;
+          t.obj.rotation.z = (Math.random() - 0.5) * 0.06;
+        }
+      } else {
+        t.obj.scale.multiplyScalar(1 + t.grow * dt);
+      }
       if (t.vel) t.obj.position.addScaledVector(t.vel, dt);
       const opacity = Math.max(0, t.life / t.max);
       t.obj.traverse((child) => {

@@ -2,6 +2,13 @@ interface Env {
   SANSKARA_TOKENS_KV: KVNamespace;
 }
 
+interface TokenRecord {
+  status: 'master' | 'unused' | 'used';
+  token?: string;
+  usedAt?: string;
+  name?: string;
+}
+
 const ALLOWED_ORIGINS = new Set([
   'https://s0u1ls.github.io',
   'http://127.0.0.1:5173',
@@ -42,12 +49,33 @@ function generateToken(length = 20): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join('');
 }
 
+function parseRecord(raw: string | null): TokenRecord | null {
+  if (!raw) return null;
+  if (raw === 'master') return { status: 'master' };
+  if (raw === 'unused') return { status: 'unused' };
+  if (raw.startsWith('used:')) return { status: 'used', usedAt: raw.slice(5) };
+  try {
+    const parsed = JSON.parse(raw) as Partial<TokenRecord>;
+    if (parsed.status === 'master' || parsed.status === 'unused' || parsed.status === 'used') {
+      return {
+        status: parsed.status,
+        token: typeof parsed.token === 'string' ? parsed.token : undefined,
+        usedAt: typeof parsed.usedAt === 'string' ? parsed.usedAt : undefined,
+        name: typeof parsed.name === 'string' ? parsed.name : undefined,
+      };
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
 async function isAdmin(request: Request, env: Env): Promise<boolean> {
   const adminToken = (request.headers.get('X-Admin-Token') ?? '').trim();
   if (!adminToken) return false;
   const hash = await sha256Hex(adminToken);
-  const val = await env.SANSKARA_TOKENS_KV.get(hash);
-  return val === 'master';
+  const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+  return record?.status === 'master';
 }
 
 export default {
@@ -78,22 +106,52 @@ export default {
       }
 
       const hash = await sha256Hex(token);
-      const status = await env.SANSKARA_TOKENS_KV.get(hash);
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
 
-      if (status === 'master') {
+      if (record?.status === 'master') {
         return json({ ok: true, type: 'master' }, 200, request);
       }
 
-      if (status === 'unused') {
-        await env.SANSKARA_TOKENS_KV.put(hash, `used:${new Date().toISOString()}`);
+      if (record?.status === 'unused') {
+        const updated: TokenRecord = {
+          status: 'used',
+          token: record.token ?? token,
+          usedAt: new Date().toISOString(),
+        };
+        await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(updated));
         return json({ ok: true, type: 'one-time' }, 200, request);
       }
 
-      if (status && status.startsWith('used')) {
+      if (record?.status === 'used') {
         return json({ ok: false, error: 'This one-time token has already been used.' }, 403, request);
       }
 
       return json({ ok: false, error: 'Invalid access token.' }, 403, request);
+    }
+
+    if (url.pathname === '/verify-name') {
+      let token = '';
+      let firstName = '';
+      try {
+        const body = (await request.json()) as { token?: unknown; firstName?: unknown };
+        if (typeof body.token === 'string') token = body.token.trim();
+        if (typeof body.firstName === 'string') firstName = body.firstName.trim().slice(0, 80);
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+
+      if (!token || !firstName) {
+        return json({ ok: false, error: 'Missing token or first name' }, 400, request);
+      }
+
+      const hash = await sha256Hex(token);
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      if (record && record.status !== 'master') {
+        record.name = firstName;
+        if (!record.token) record.token = token;
+        await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+      }
+      return json({ ok: true }, 200, request);
     }
 
     if (url.pathname === '/admin/list') {
@@ -102,10 +160,16 @@ export default {
       }
       const listed = await env.SANSKARA_TOKENS_KV.list({ limit: 1000 });
       const items = await Promise.all(
-        listed.keys.map(async (k) => ({
-          hash: k.name,
-          status: (await env.SANSKARA_TOKENS_KV.get(k.name)) ?? 'unknown',
-        })),
+        listed.keys.map(async (k) => {
+          const rec = parseRecord(await env.SANSKARA_TOKENS_KV.get(k.name));
+          return {
+            hash: k.name,
+            status: rec?.status ?? 'unknown',
+            token: rec?.token,
+            usedAt: rec?.usedAt,
+            name: rec?.name,
+          };
+        }),
       );
       return json({ ok: true, items }, 200, request);
     }
@@ -128,7 +192,8 @@ export default {
       for (let i = 0; i < count; i++) {
         const token = generateToken(20);
         const hash = await sha256Hex(token);
-        await env.SANSKARA_TOKENS_KV.put(hash, 'unused');
+        const record: TokenRecord = { status: 'unused', token };
+        await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
         tokens.push(token);
       }
       return json({ ok: true, tokens }, 200, request);
@@ -143,9 +208,9 @@ export default {
         if (typeof body.hash !== 'string' || !body.hash) {
           return json({ ok: false, error: 'Missing hash' }, 400, request);
         }
-        const current = await env.SANSKARA_TOKENS_KV.get(body.hash);
-        if (current === 'master') {
-          return json({ ok: false, error: 'Cannot revoke master token' }, 400, request);
+        const current = parseRecord(await env.SANSKARA_TOKENS_KV.get(body.hash));
+        if (current?.status === 'master') {
+          return json({ ok: false, error: 'Cannot delete master token' }, 400, request);
         }
         await env.SANSKARA_TOKENS_KV.delete(body.hash);
         return json({ ok: true }, 200, request);

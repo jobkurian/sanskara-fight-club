@@ -106,6 +106,11 @@ export function requireAccessToken(): Promise<void> {
         if (res.ok && data.ok) {
           gate.classList.add('hidden');
           const firstName = await promptFirstName();
+          void fetch('https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify-name', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token, firstName }),
+          }).catch(() => {});
           markBrowserUnlocked(firstName);
           title.classList.remove('hidden');
           resolve();

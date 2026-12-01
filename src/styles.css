@@ -732,6 +732,8 @@ kbd {
 .admin-btn.primary:hover { background: #ffe066; }
 .admin-btn.danger { background: rgba(214, 40, 40, 0.18); border-color: rgba(214, 40, 40, 0.5); color: #ff8e8e; padding: 6px 10px; }
 .admin-btn.danger:hover { background: rgba(214, 40, 40, 0.36); }
+.admin-btn.small-btn { padding: 6px 10px; }
+.admin-actions-cell { display: flex; gap: 6px; align-items: center; }
 .admin-dash { display: flex; flex-direction: column; gap: 14px; }
 .admin-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .stat-box {

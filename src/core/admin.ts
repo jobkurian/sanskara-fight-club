@@ -2,7 +2,10 @@ const API_BASE = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev';
 
 interface TokenItem {
   hash: string;
-  status: string;
+  status: 'master' | 'unused' | 'used' | 'unknown';
+  token?: string;
+  usedAt?: string;
+  name?: string;
 }
 
 export function setupAdminPanel(onClose?: () => void): { open: () => void } {
@@ -53,7 +56,7 @@ export function setupAdminPanel(onClose?: () => void): { open: () => void } {
     let used = 0;
     for (const item of items) {
       if (item.status === 'unused') unused++;
-      else if (item.status.startsWith('used')) used++;
+      else if (item.status === 'used') used++;
     }
 
     if (statTotal) statTotal.textContent = String(items.length);
@@ -69,9 +72,12 @@ export function setupAdminPanel(onClose?: () => void): { open: () => void } {
     for (const item of items) {
       const tr = document.createElement('tr');
 
-      const tdHash = document.createElement('td');
-      tdHash.className = 'mono';
-      tdHash.textContent = `${item.hash.slice(0, 12)}...${item.hash.slice(-6)}`;
+      const tdToken = document.createElement('td');
+      tdToken.className = 'mono';
+      tdToken.textContent = item.token ?? `${item.hash.slice(0, 12)}...${item.hash.slice(-6)}`;
+
+      const tdName = document.createElement('td');
+      tdName.textContent = item.name ? item.name : '—';
 
       const tdStatus = document.createElement('td');
       const badge = document.createElement('span');
@@ -83,31 +89,48 @@ export function setupAdminPanel(onClose?: () => void): { open: () => void } {
         badge.textContent = 'UNUSED';
       } else {
         badge.className = 'badge used';
-        badge.textContent = item.status.replace('used:', 'USED · ');
+        badge.textContent = item.usedAt ? `USED · ${item.usedAt.slice(0, 10)}` : 'USED';
       }
       tdStatus.appendChild(badge);
 
       const tdAction = document.createElement('td');
+      tdAction.className = 'admin-actions-cell';
+
+      if (item.token) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'admin-btn small-btn';
+        copyBtn.textContent = 'COPY';
+        copyBtn.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(item.token!).catch(() => {});
+          copyBtn.textContent = 'COPIED';
+          setTimeout(() => {
+            copyBtn.textContent = 'COPY';
+          }, 1200);
+        });
+        tdAction.appendChild(copyBtn);
+      }
+
       if (item.status !== 'master') {
-        const revBtn = document.createElement('button');
-        revBtn.type = 'button';
-        revBtn.className = 'admin-btn danger';
-        revBtn.textContent = 'REVOKE';
-        revBtn.addEventListener('click', async () => {
-          revBtn.disabled = true;
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'admin-btn danger';
+        delBtn.textContent = 'DELETE';
+        delBtn.addEventListener('click', async () => {
+          delBtn.disabled = true;
           try {
             await adminPost('/admin/revoke', { hash: item.hash });
             await refreshList();
           } catch {
-            revBtn.disabled = false;
+            delBtn.disabled = false;
           }
         });
-        tdAction.appendChild(revBtn);
-      } else {
+        tdAction.appendChild(delBtn);
+      } else if (!item.token) {
         tdAction.textContent = '—';
       }
 
-      tr.append(tdHash, tdStatus, tdAction);
+      tr.append(tdToken, tdName, tdStatus, tdAction);
       tableBody.appendChild(tr);
     }
   }

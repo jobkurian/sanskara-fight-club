@@ -1,8 +1,22 @@
-import { setupAdminPanel, type DevLaunchMode } from './admin';
+import type { DevLaunchMode } from './admin';
 
 const TOKEN_VERIFY_URL = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify';
 const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
 const VERIFIED_NAME_KEY = 'sfc_verified_name_v1';
+const DEV_LAUNCH_KEY = 'sfc_dev_launch';
+
+function consumeDevLaunch(): DevLaunchMode | null {
+  try {
+    const val = sessionStorage.getItem(DEV_LAUNCH_KEY);
+    if (val === 'swami' || val === 'boss') {
+      sessionStorage.removeItem(DEV_LAUNCH_KEY);
+      return val;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 function isBrowserUnlocked(): boolean {
   try {
@@ -61,18 +75,6 @@ export function requireAccessToken(): Promise<DevLaunchMode | null> {
   const errorEl = document.getElementById('gateError');
   const submitBtn = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
 
-  let resolved = false;
-  let resolveGate: ((mode: DevLaunchMode | null) => void) | null = null;
-
-  setupAdminPanel(undefined, (mode) => {
-    markBrowserUnlocked('Admin');
-    gate?.classList.add('hidden');
-    if (!resolved && resolveGate) {
-      resolved = true;
-      resolveGate(mode);
-    }
-  });
-
   if (!gate || !title || !form || !input || !errorEl) {
     return Promise.resolve(null);
   }
@@ -80,14 +82,13 @@ export function requireAccessToken(): Promise<DevLaunchMode | null> {
   if (isBrowserUnlocked()) {
     gate.classList.add('hidden');
     title.classList.remove('hidden');
-    return Promise.resolve(null);
+    return Promise.resolve(consumeDevLaunch());
   }
 
   input.focus();
   let busy = false;
 
   return new Promise((resolve) => {
-    resolveGate = resolve;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (busy) return;
@@ -124,10 +125,7 @@ export function requireAccessToken(): Promise<DevLaunchMode | null> {
           }).catch(() => {});
           markBrowserUnlocked(firstName);
           title.classList.remove('hidden');
-          if (!resolved) {
-            resolved = true;
-            resolve(null);
-          }
+          resolve(null);
           return;
         }
 

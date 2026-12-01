@@ -61,7 +61,6 @@
               <button type="submit" class="big-btn">UNLOCK GAME</button>
             </form>
             <p id="gateError" class="gate-error" role="alert"></p>
-            <button type="button" id="btnOpenAdmin" class="gate-admin-link">ADMIN PANEL</button>
           </div>
         </section>
 
@@ -82,74 +81,6 @@
               <button type="submit" class="big-btn">VERIFY &amp; ENTER</button>
             </form>
             <p id="nameGateError" class="gate-error" role="alert"></p>
-          </div>
-        </section>
-
-        <!-- ===== admin panel ===== -->
-        <section id="adminPanel" class="screen hidden">
-          <div class="admin-shell">
-            <header class="admin-head">
-              <div>
-                <div class="admin-kicker">SANSKARA FIGHT CLUB // TOKEN CONTROL</div>
-                <h2 class="admin-title">ADMIN PANEL</h2>
-              </div>
-              <button type="button" id="btnAdminClose" class="btn">BACK</button>
-            </header>
-
-            <div id="adminLoginBox" class="admin-card">
-              <p class="admin-sub">Enter Master Token to access token management.</p>
-              <form id="adminAuthForm" class="admin-row" autocomplete="off">
-                <input id="adminMasterInput" class="admin-input" type="password" placeholder="Master Token" required />
-                <button type="submit" class="admin-btn primary">AUTHENTICATE</button>
-              </form>
-              <p id="adminAuthError" class="gate-error" role="alert"></p>
-            </div>
-
-            <div id="adminDash" class="admin-dash hidden">
-              <div class="admin-stats">
-                <div class="stat-box"><span class="stat-label">TOTAL</span><strong id="statTotal">0</strong></div>
-                <div class="stat-box"><span class="stat-label">UNUSED</span><strong id="statUnused">0</strong></div>
-                <div class="stat-box"><span class="stat-label">USED</span><strong id="statUsed">0</strong></div>
-              </div>
-
-              <div class="admin-card">
-                <div class="admin-row">
-                  <span class="admin-label">DEV OPTIONS:</span>
-                  <button type="button" id="btnDevSwami" class="admin-btn primary">PLAY AS KING SWAMI</button>
-                  <button type="button" id="btnDevBoss" class="admin-btn">LOAD BOSS MODE</button>
-                </div>
-              </div>
-
-              <div class="admin-card">
-                <div class="admin-row">
-                  <label class="admin-label" for="adminGenCount">Generate 20-char tokens:</label>
-                  <input id="adminGenCount" class="admin-input small" type="number" min="1" max="25" value="5" />
-                  <button type="button" id="btnAdminGen" class="admin-btn primary">GENERATE</button>
-                  <button type="button" id="btnAdminRefresh" class="admin-btn">REFRESH</button>
-                </div>
-                <div id="adminNewTokens" class="admin-new hidden">
-                  <div class="admin-new-head">
-                    <span>NEWLY GENERATED TOKENS (SAVE NOW)</span>
-                    <button type="button" id="btnAdminCopyAll" class="admin-btn">COPY ALL</button>
-                  </div>
-                  <pre id="adminNewList" class="admin-pre"></pre>
-                </div>
-              </div>
-
-              <div class="admin-card admin-table-wrap">
-                <table class="admin-table">
-                  <thead>
-                    <tr>
-                      <th>TOKEN</th>
-                      <th>NAME</th>
-                      <th>STATUS</th>
-                      <th>ACTIONS</th>
-                    </tr>
-                  </thead>
-                  <tbody id="adminTableBody"></tbody>
-                </table>
-              </div>
-            </div>
           </div>
         </section>
 

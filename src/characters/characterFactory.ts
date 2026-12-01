@@ -106,25 +106,51 @@ export function buildCharacter(def: CharacterDef): Rig {
   const hips = new THREE.Group();
   hips.position.y = 0.95;
   body.add(hips);
-  const pelvis = add(hips, new THREE.CylinderGeometry(0.17, 0.168, 0.27, 20), pants, 0, 0, 0);
-  pelvis.scale.z = 0.76;
+  const pelvis = add(hips, new THREE.CylinderGeometry(0.175, 0.172, 0.25, 22), pants, 0, 0, 0);
+  pelvis.scale.z = 0.72;
+
+  const isFlatShoe = def.id === 'sunitha' || def.id === 'rajan' || def.id === 'valli';
+  const isSneaker = def.id === 'roy';
 
   const makeLeg = (side: -1 | 1) => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.095, -0.05, 0);
     hips.add(hip);
-    const thigh = add(hip, new THREE.CapsuleGeometry(0.088, 0.3, 6, 14), pants, 0, -0.19, 0);
-    thigh.scale.z = 0.92;
+    // Straight tailored trousers
+    const thigh = add(hip, new THREE.CapsuleGeometry(0.092, 0.31, 8, 16), pants, 0, -0.19, 0);
+    thigh.scale.z = 0.94;
     const knee = new THREE.Group();
     knee.position.y = -0.42;
     hip.add(knee);
-    const calf = add(knee, new THREE.CapsuleGeometry(0.072, 0.3, 6, 14), pants, 0, -0.19, 0);
-    calf.scale.z = 0.9;
-    add(knee, new THREE.CylinderGeometry(0.083, 0.076, 0.07, 12), pants, 0, -0.36, 0);
-    const shoe = add(knee, new THREE.CapsuleGeometry(0.062, 0.15, 6, 12), shoeMat, 0, -0.435, 0.075);
-    shoe.rotation.x = Math.PI / 2;
-    shoe.scale.set(1.1, 1, 0.85);
-    add(knee, new THREE.BoxGeometry(0.135, 0.032, 0.25), mk(0xece3d1, 0.72), 0, -0.468, 0.075);
+    const calf = add(knee, new THREE.CapsuleGeometry(0.08, 0.31, 8, 16), pants, 0, -0.19, 0);
+    calf.scale.z = 0.92;
+    // Trouser cuff
+    add(knee, new THREE.CylinderGeometry(0.084, 0.082, 0.09, 14), pants, 0, -0.37, 0);
+
+    if (isFlatShoe) {
+      // Cream ballet flats (Pics 2 & 3)
+      add(knee, new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12), skin, 0, -0.42, 0.01);
+      const flat = add(knee, new THREE.CapsuleGeometry(0.056, 0.14, 6, 12), shoeMat, 0, -0.452, 0.068);
+      flat.rotation.x = Math.PI / 2;
+      flat.scale.set(1.06, 1, 0.58);
+      add(knee, new THREE.SphereGeometry(0.018, 8, 6), mk(0xdfd2bc, 0.6), 0, -0.432, 0.125);
+    } else if (isSneaker) {
+      // Black-and-white panda sneakers (Pic 4)
+      const upper = add(knee, new THREE.CapsuleGeometry(0.062, 0.15, 6, 12), shoeMat, 0, -0.435, 0.072);
+      upper.rotation.x = Math.PI / 2;
+      upper.scale.set(1.12, 1, 0.82);
+      const sole = add(knee, new THREE.BoxGeometry(0.14, 0.036, 0.255), white, 0, -0.468, 0.072);
+      sole.castShadow = true;
+      // White mid-panel + black toe cap
+      add(knee, box(0.132, 0.042, 0.09), white, 0, -0.434, 0.04);
+      add(knee, box(0.134, 0.038, 0.08), shoeMat, 0, -0.438, 0.135);
+    } else {
+      // Black leather dress shoes (Pic 5: King Swami)
+      const dress = add(knee, new THREE.CapsuleGeometry(0.06, 0.16, 6, 12), shoeMat, 0, -0.44, 0.078);
+      dress.rotation.x = Math.PI / 2;
+      dress.scale.set(1.05, 1, 0.72);
+      add(knee, box(0.125, 0.028, 0.25), mk(0x0c0b0a, 0.4), 0, -0.468, 0.078);
+    }
     return { hip, knee };
   };
   const legL = makeLeg(-1);
@@ -134,188 +160,192 @@ export function buildCharacter(def: CharacterDef): Rig {
   const torso = new THREE.Group();
   torso.position.y = 0.11;
   hips.add(torso);
-  const chest = add(torso, new THREE.CylinderGeometry(0.225, 0.178, 0.56, 22), vest, 0, 0.31, 0);
-  chest.scale.z = 0.64;
-  const yoke = add(torso, new THREE.SphereGeometry(0.2, 22, 14), vest, 0, 0.53, 0);
-  yoke.scale.set(1.08, 0.56, 0.68);
+  const isWomen = def.id === 'sunitha' || def.id === 'rajan' || def.id === 'valli';
+  const chestTop = isWomen ? 0.21 : 0.23;
+  const chestBot = isWomen ? 0.165 : 0.182;
+
+  const chest = add(torso, new THREE.CylinderGeometry(chestTop, chestBot, 0.54, 24), vest, 0, 0.31, 0);
+  chest.scale.z = 0.65;
+  const yoke = add(torso, new THREE.SphereGeometry(chestTop * 0.9, 22, 14), vest, 0, 0.525, 0);
+  yoke.scale.set(1.08, 0.55, 0.68);
   for (const sx of [-1, 1]) {
-    const shoulder = add(torso, new THREE.SphereGeometry(0.095, 16, 12), vest, sx * 0.182, 0.5, 0);
+    const shoulder = add(torso, new THREE.SphereGeometry(0.092, 16, 12), vest, sx * (chestTop * 0.8), 0.5, 0);
     shoulder.scale.set(1.02, 0.68, 0.72);
   }
-  const hem = add(torso, new THREE.CylinderGeometry(0.205, 0.232, 0.17, 22), vest, 0, 0.03, 0);
+  // Curved untucked shirt / vest hem
+  const hem = add(torso, new THREE.CylinderGeometry(chestBot * 1.06, chestBot * 1.18, 0.18, 24), vest, 0, 0.025, 0);
   hem.scale.z = 0.7;
 
   if (def.features.vest) {
-    // open collar + light shirt triangle
-    add(torso, box(0.2, 0.3, 0.05), sleeve, 0, 0.44, 0.13);
-    add(torso, box(0.16, 0.16, 0.03), shirt, 0, 0.5, 0.16);
-    add(torso, box(0.05, 0.05, 0.02), accentMat, 0.14, 0.16, 0.15);
+    // King Swami (Pic 5): light-blue collared shirt under dark-navy Nehru vest with 5 buttons
+    const shirtFront = add(torso, new THREE.CylinderGeometry(0.11, 0.09, 0.22, 14), shirt, 0, 0.48, 0.06);
+    shirtFront.scale.set(1, 1, 0.6);
+    add(torso, box(0.032, 0.48, 0.018), mk(0x141d33, 0.75), 0, 0.3, 0.132);
+    for (let i = 0; i < 5; i++) {
+      add(torso, sphere(0.015, 8, 6), mk(0x2a3347, 0.35, 0.4), 0, 0.12 + i * 0.095, 0.144);
+    }
+    // Mandarin vest collar
+    const mCollar = add(torso, new THREE.CylinderGeometry(0.105, 0.115, 0.075, 18), vest, 0, 0.58, 0);
+    mCollar.scale.z = 0.86;
   } else {
-    add(torso, box(0.085, 0.055, 0.02), skin, 0, 0.548, 0.118);
-    add(torso, box(0.12, 0.32, 0.02), mk(0xf0efe9, 0.7), 0, 0.25, 0.126);
-    for (let i = 0; i < 3; i++) add(torso, sphere(0.016, 8, 6), mk(0xdcdcd6, 0.4), 0, 0.14 + i * 0.12, 0.136);
-    // shirt pocket
-    add(torso, box(0.095, 0.085, 0.018), mk(0xf4f3ee, 0.7), 0.115, 0.33, 0.124);
+    // Crisp white button-up shirt with open V-neck, collar flaps, placket & buttons
+    add(torso, box(0.085, 0.07, 0.025), skin, 0, 0.545, 0.116);
+    add(torso, box(0.048, 0.44, 0.016), mk(0xf0efe9, 0.7), 0, 0.26, 0.126);
+    for (let i = 0; i < 4; i++) {
+      add(torso, sphere(0.013, 8, 6), mk(0xd8d8d2, 0.4), 0, 0.11 + i * 0.105, 0.136);
+    }
+    if (def.id === 'roy') {
+      // Left chest pocket (Pic 4)
+      add(torso, box(0.09, 0.085, 0.014), mk(0xf2f1ec, 0.75), 0.11, 0.34, 0.124);
+    }
+    for (const sx of [-1, 1]) {
+      const collar = add(torso, box(0.075, 0.062, 0.022), shirt, sx * 0.05, 0.562, 0.118);
+      collar.rotation.z = sx * 0.36;
+      collar.rotation.y = sx * 0.2;
+    }
   }
 
-  // ------------------------------------------------------------ arms
+  // ------------------------------------------------------------ arms & hands
   const makeArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.245, 0.47, 0);
+    shoulder.position.set(side * (chestTop + 0.022), 0.47, 0);
     torso.add(shoulder);
-    const upper = add(shoulder, new THREE.CapsuleGeometry(0.062, 0.19, 6, 12), sleeve, 0, -0.135, 0);
-    upper.scale.z = 0.95;
-    add(shoulder, new THREE.CylinderGeometry(0.071, 0.066, 0.06, 12), sleeve, 0, -0.255, 0);
+    const upper = add(shoulder, new THREE.CapsuleGeometry(0.06, 0.19, 8, 12), sleeve, 0, -0.135, 0);
+    upper.scale.z = 0.94;
     const elbow = new THREE.Group();
     elbow.position.y = -0.3;
     shoulder.add(elbow);
-    const fore = add(elbow, new THREE.CapsuleGeometry(0.05, 0.185, 6, 12), skin, 0, -0.125, 0);
-    fore.scale.z = 0.92;
-    const hand = add(elbow, new THREE.SphereGeometry(0.062, 12, 10), skin, 0, -0.265, 0.008);
-    hand.scale.set(0.95, 1.12, 0.72);
-    add(elbow, new THREE.SphereGeometry(0.024, 8, 6), skin, side * -0.048, -0.242, 0.028);
+
+    if (def.features.vest) {
+      // Long-sleeve shirt (Pic 5: King Swami)
+      const foreSleeve = add(elbow, new THREE.CapsuleGeometry(0.054, 0.19, 8, 12), sleeve, 0, -0.115, 0);
+      foreSleeve.scale.z = 0.94;
+      add(elbow, new THREE.CylinderGeometry(0.056, 0.054, 0.055, 12), sleeve, 0, -0.215, 0);
+    } else {
+      // Rolled-up 3/4 sleeve (Pics 2, 3, 4)
+      add(shoulder, new THREE.CylinderGeometry(0.068, 0.064, 0.06, 12), sleeve, 0, -0.255, 0);
+      add(elbow, new THREE.CylinderGeometry(0.066, 0.062, 0.065, 14), sleeve, 0, -0.02, 0);
+      const fore = add(elbow, new THREE.CapsuleGeometry(0.048, 0.175, 8, 12), skin, 0, -0.135, 0);
+      fore.scale.z = 0.92;
+    }
+
+    // Smooth sculpted hand (palm + thumb + fingers) like Pic 1
+    const palm = add(elbow, new THREE.SphereGeometry(0.052, 12, 10), skin, 0, -0.258, 0.008);
+    palm.scale.set(0.95, 1.0, 0.65);
+    const fingers = add(elbow, new THREE.CapsuleGeometry(0.042, 0.048, 6, 10), skin, 0, -0.305, 0.012);
+    fingers.scale.set(0.95, 1.0, 0.55);
+    const thumb = add(elbow, new THREE.CapsuleGeometry(0.018, 0.035, 6, 8), skin, side * -0.048, -0.258, 0.028);
+    thumb.rotation.z = side * 0.45;
     return { shoulder, elbow };
   };
   const armL = makeArm(-1);
   const armR = makeArm(1);
 
-  // ------------------------------------------------------------ head
+  // Wristwatch on left wrist (Pics 2, 3, 4)
+  add(armL.elbow, new THREE.CylinderGeometry(0.052, 0.052, 0.036, 14), metalMatLike(mk), 0, -0.208, 0);
+
+  // ------------------------------------------------------------ head & neck
   const neck = new THREE.Group();
-  neck.position.y = 0.58;
+  neck.position.y = 0.575;
   torso.add(neck);
-  const neckMesh = add(neck, new THREE.CylinderGeometry(0.083, 0.112, 0.11, 14), skin, 0, 0.055, 0);
+  const neckMesh = add(neck, new THREE.CylinderGeometry(0.084, 0.106, 0.135, 16), skin, 0, 0.065, 0);
   neckMesh.scale.z = 0.92;
   const head = new THREE.Group();
   head.position.y = 0.315;
   neck.add(head);
 
   const skull = add(head, sphere(0.2, 26, 20), skin);
-  skull.scale.set(0.72, 0.88, 0.62);
+  skull.scale.set(0.73, 0.89, 0.64);
 
   // ears
   add(head, sphere(0.032, 8, 6), skin, -0.195, -0.01, 0);
   add(head, sphere(0.032, 8, 6), skin, 0.195, -0.01, 0);
 
-  // eyes
+  // fallback facial primitives (hidden when photo face shell loads)
   for (const sx of [-1, 1]) {
     const eye = add(head, sphere(0.047, 10, 8), white, sx * 0.073, 0.03, 0.165);
     eye.scale.set(1, 1, 0.6);
     add(head, sphere(0.023, 8, 6), dark, sx * 0.076, 0.03, 0.196);
     add(head, box(0.095, 0.016, 0.014), hairMat, sx * 0.075, 0.088, 0.178);
   }
-  // nose, mouth, brows
   const nose = add(head, new THREE.ConeGeometry(0.036, 0.07, 7), skin, 0, -0.002, 0.2);
   nose.rotation.x = Math.PI / 2;
   add(head, box(0.078, 0.022, 0.02), lipMat, 0, -0.078, 0.19);
-  if (def.features.bindi) add(head, sphere(0.021, 8, 6), redBindi, 0, 0.1, 0.182);
+  if (def.features.bindi) add(head, sphere(0.016, 8, 6), redBindi, 0, 0.095, 0.185);
 
-      // hair: a full cap that frames the photo face without covering it
-  const cap = add(head, sphere(0.2, 26, 18), hairMat, 0, 0.03, -0.055);
-  cap.scale.set(0.99, 1.0, 0.9);
-  cap.geometry = new THREE.SphereGeometry(0.2, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.58);
-  add(head, sphere(0.17, 16, 12), hairMat, 0, -0.01, -0.075).scale.set(0.94, 1.0, 0.86);
+  // Hair cap (recedes slightly at temples for Roy/Swami like Pics 4 & 5)
+  const capOffsetZ = def.id === 'roy' || def.id === 'swami' ? -0.075 : -0.052;
+  const cap = add(head, new THREE.SphereGeometry(0.2, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, 0, 0.035, capOffsetZ);
+  cap.scale.set(0.98, 1.0, 0.9);
+  add(head, sphere(0.17, 16, 12), hairMat, 0, -0.01, -0.082).scale.set(0.94, 1.0, 0.86);
 
   if (def.features.bun) {
-    add(head, sphere(0.1, 12, 10), hairMat, 0, 0.02, -0.22);
-    add(head, sphere(0.055, 10, 8), hairMat, 0.02, 0.15, -0.14);
+    // HM Rajan (Pic 3): curly ponytail/cluster at back
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const curl = add(
+        head,
+        sphere(0.068, 10, 8),
+        hairMat,
+        Math.cos(a) * 0.048,
+        -0.06 + Math.sin(a) * 0.055,
+        -0.215 - (i % 2) * 0.025,
+      );
+      curl.scale.set(1.0, 1.15, 0.9);
+    }
+    add(head, sphere(0.085, 12, 10), hairMat, 0, -0.02, -0.2);
   }
   if (def.features.ponytail) {
-    const tail = add(head, new THREE.CylinderGeometry(0.055, 0.028, 0.42, 8), hairMat, 0, -0.2, -0.19);
-    tail.rotation.x = -0.35;
-    add(head, sphere(0.085, 10, 8), hairMat, 0, -0.02, -0.21);
+    const tail = add(head, new THREE.CapsuleGeometry(0.048, 0.28, 8, 10), hairMat, 0, -0.22, -0.2);
+    tail.rotation.x = -0.28;
+    add(head, sphere(0.08, 10, 8), hairMat, 0, -0.02, -0.21);
   }
   if (def.features.longHair) {
-    add(head, box(0.11, 0.5, 0.17), hairMat, -0.185, -0.16, -0.06);
-    add(head, box(0.11, 0.5, 0.17), hairMat, 0.185, -0.16, -0.06);
-    add(head, box(0.26, 0.46, 0.14), hairMat, 0, -0.2, -0.16);
+    // Sunitha (Pic 2): smooth wavy locks framing sides and cascading down the back
+    for (const sx of [-1, 1]) {
+      const sideLock = add(head, new THREE.CapsuleGeometry(0.055, 0.34, 8, 10), hairMat, sx * 0.175, -0.17, -0.06);
+      sideLock.rotation.z = sx * 0.08;
+      sideLock.scale.z = 0.85;
+    }
+    for (let i = -1; i <= 1; i++) {
+      const backLock = add(head, new THREE.CapsuleGeometry(0.075, 0.38, 8, 10), hairMat, i * 0.075, -0.21, -0.165);
+      backLock.rotation.x = -0.12;
+    }
   }
   if (def.features.moustache) {
-    add(head, box(0.14, 0.032, 0.035), hairMat, 0, -0.045, 0.185);
-    add(head, box(0.05, 0.026, 0.03), hairMat, -0.075, -0.04, 0.18);
-    add(head, box(0.05, 0.026, 0.03), hairMat, 0.075, -0.04, 0.18);
+    add(head, new THREE.CapsuleGeometry(0.016, 0.09, 6, 8), hairMat, 0, -0.046, 0.188).rotation.z = Math.PI / 2;
   }
   if (def.features.beard) {
-    const beard = add(head, sphere(0.155, 14, 12), hairMat, 0, -0.115, 0.04);
-    beard.scale.set(0.95, 0.9, 0.85);
-    add(head, box(0.15, 0.035, 0.04), hairMat, 0, -0.038, 0.19);
-    add(head, box(0.07, 0.045, 0.03), hairMat, 0, -0.06, 0.195);
+    const beard = add(head, sphere(0.155, 16, 12), hairMat, 0, -0.115, 0.038);
+    beard.scale.set(0.95, 0.9, 0.86);
+    add(head, new THREE.CapsuleGeometry(0.018, 0.1, 6, 8), hairMat, 0, -0.042, 0.19).rotation.z = Math.PI / 2;
   }
   if (def.features.glasses) {
-    const frameMat = mk(0x2c2a2e, 0.35, 0.6);
+    const frameMat = mk(def.id === 'rajan' ? 0x8e959d : 0x24262b, 0.3, 0.7);
     for (const sx of [-1, 1]) {
-      const rim = add(head, new THREE.TorusGeometry(0.058, 0.009, 8, 18), frameMat, sx * 0.075, 0.03, 0.19);
-      rim.rotation.y = 0;
-      add(head, box(0.02, 0.012, 0.02), frameMat, sx * 0.145, 0.03, 0.16);
+      const rim = add(head, box(0.082, 0.044, 0.008), frameMat, sx * 0.075, 0.03, 0.194);
+      rim.scale.y = 0.85;
+      add(head, box(0.018, 0.008, 0.035), frameMat, sx * 0.135, 0.032, 0.168);
     }
-    add(head, box(0.05, 0.012, 0.012), frameMat, 0, 0.032, 0.196);
+    add(head, box(0.042, 0.008, 0.008), frameMat, 0, 0.034, 0.196);
   }
 
-  // watch on the left wrist (a reference-photo detail)
-  add(armL.elbow, new THREE.CylinderGeometry(0.055, 0.055, 0.045, 12), metalMatLike(mk), 0, -0.205, 0);
-  for (const elbow of [armL.elbow, armR.elbow]) {
-    add(elbow, box(0.132, 0.055, 0.145), sleeve, 0, 0.005, 0);
-  }
-
-  // ------------------------------------------------------------ tailoring
-  // Shared staff uniform, then a personal twist for each teacher.
-  for (const sx of [-1, 1]) {
-    const collar = add(torso, box(0.07, 0.06, 0.022), shirt, sx * 0.048, 0.562, 0.118);
-    collar.rotation.z = sx * 0.34;
-    collar.rotation.y = sx * 0.18;
-  }
-  const belt = add(hips, new THREE.CylinderGeometry(0.183, 0.183, 0.058, 20), mk(0x4a352a, 0.62), 0, 0.035, 0);
-  belt.scale.z = 0.76;
-  add(hips, box(0.06, 0.04, 0.02), mk(0xc9a227, 0.35, 0.7), 0, 0.035, 0.148);
-
-  if (def.id === 'roy') {
-    // black-and-white sneakers, gold KUDOS pin
-    for (const leg of [legL, legR]) {
-      add(leg.knee, box(0.028, 0.055, 0.14), mk(0x111111, 0.55), 0.078, -0.435, 0.1);
-      add(leg.knee, box(0.028, 0.055, 0.14), mk(0x111111, 0.55), -0.078, -0.435, 0.1);
-    }
-    add(torso, box(0.042, 0.042, 0.016), accentMat, -0.12, 0.36, 0.128);
-  }
-
+  // Personal accessories from reference photos
   if (def.id === 'rajan') {
-    // staff lanyard and ID card
-    const strap = mk(0x2b5fa8, 0.6);
-    for (const sx of [-1, 1]) {
-      const cord = add(torso, box(0.016, 0.4, 0.014), strap, sx * 0.072, 0.33, 0.131);
-      cord.rotation.z = sx * 0.07;
-    }
-    add(torso, box(0.1, 0.125, 0.016), white, 0, 0.14, 0.135);
-    add(torso, box(0.075, 0.024, 0.006), mk(0x2b5fa8, 0.5), 0, 0.175, 0.145);
-    add(torso, box(0.052, 0.045, 0.006), mk(0xd8d4c4, 0.7), 0, 0.12, 0.145);
+    // Pearl stud earrings (Pic 3)
+    for (const sx of [-1, 1]) add(head, sphere(0.016, 8, 6), mk(0xf7f4ea, 0.25, 0.2), sx * 0.2, -0.075, 0.01);
   }
-
   if (def.id === 'sunitha') {
-    // red dupatta over the shoulder
-    const cloth = mk(0xd8322a, 0.8);
-    add(torso, box(0.25, 0.05, 0.055), cloth, -0.03, 0.545, 0.028);
-    const drape = add(torso, box(0.12, 0.62, 0.045), cloth, -0.15, 0.26, 0.035);
-    drape.rotation.z = 0.12;
-    add(torso, box(0.13, 0.06, 0.05), cloth, -0.165, -0.03, 0.045);
+    // Small silver earrings (Pic 2)
+    for (const sx of [-1, 1]) add(head, sphere(0.014, 8, 6), mk(0xd8dde2, 0.3, 0.6), sx * 0.2, -0.08, 0.01);
   }
-
   if (def.id === 'valli') {
-    // pearl necklace and a thin gold chain
+    // Pearl necklace
     const pearl = mk(0xf7f4ea, 0.3, 0.25);
     for (let i = 0; i < 7; i++) {
       const a = -0.85 + i * 0.283;
-      add(torso, sphere(0.0145, 8, 6), pearl, Math.sin(a) * 0.085, 0.5 - Math.cos(a) * 0.05, 0.126);
+      add(torso, sphere(0.014, 8, 6), pearl, Math.sin(a) * 0.085, 0.5 - Math.cos(a) * 0.05, 0.126);
     }
-    add(torso, box(0.018, 0.018, 0.01), accentMat, 0, 0.462, 0.13);
-  }
-
-  if (def.id === 'swami') {
-    // royal gold trim on the sherwani, plus a shoulder shawl
-    const gold = mk(0xffcf3f, 0.3, 0.75);
-    const trim = add(torso, new THREE.CylinderGeometry(0.205, 0.178, 0.05, 20), gold, 0, 0.06, 0);
-    trim.scale.z = 0.68;
-    add(torso, box(0.045, 0.5, 0.02), gold, 0, 0.31, 0.11);
-    const shawl = add(torso, new THREE.CylinderGeometry(0.215, 0.24, 0.13, 20), mk(0x8b1f4b, 0.75), 0, 0.54, 0);
-    shawl.scale.z = 0.72;
-    shawl.rotation.z = 0.03;
   }
 
   // Photo face shell: a sculpted, lit surface (dome, brow, nose, cheeks, chin)
@@ -428,20 +458,6 @@ export function buildCharacter(def: CharacterDef): Rig {
     props.phone = phone;
   }
   if (def.id === 'swami') {
-    const crown = new THREE.Group();
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.026, 8, 20), mk(0xffcf3f, 0.3, 0.75));
-    band.rotation.x = Math.PI / 2;
-    crown.add(band);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.1, 6), mk(0xffcf3f, 0.3, 0.75));
-      spike.position.set(Math.cos(a) * 0.16, 0.05, Math.sin(a) * 0.16);
-      crown.add(spike);
-    }
-    crown.position.set(0, 0.2, -0.015);
-    head.add(crown);
-    props.crown = crown;
-
     const staff = new THREE.Group();
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 1.15, 8), mk(0x4a2f18, 0.7));
     rod.position.y = -0.1;

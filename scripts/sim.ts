@@ -203,7 +203,7 @@ section('Boss tuning');
 {
   check('boss has more health', getCharacter('swami').hp > getCharacter('roy').hp);
   check('boss takes reduced damage', getCharacter('swami').defense < 0.8);
-  check('boss kazhap meter is 500', getCharacter('swami').power.cost === 500);
+  check('boss kazhap meter is 100', getCharacter('swami').power.cost === 100);
   check('boss is slower than normal fighters', getCharacter('swami').speed < getCharacter('roy').speed);
   const bossF = freshMatch('roy', 'swami').fighters[1];
   const royF = freshMatch('roy', 'rajan').fighters[0];

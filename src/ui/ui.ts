@@ -84,6 +84,7 @@ export class UI {
   private readonly endingLine1 = el('endingLine1');
   private readonly endingLine2 = el('endingLine2');
   private readonly endingFinal = el('endingFinal');
+  private readonly studioLogo = el<HTMLImageElement>('studioLogo');
   private selected: FighterId = 'roy';
 
   constructor(actions: UIActions, settings: GameSettings) {
@@ -354,12 +355,15 @@ export class UI {
   }
 
   endingLine(stage: 1 | 2): void {
+    this.screens.ending.classList.remove('fade-black');
     this.endingLine1.classList.toggle('hidden', stage !== 1);
     this.endingLine2.classList.toggle('hidden', stage !== 2);
     this.endingFinal.classList.add('hidden');
   }
 
   showEndingFinal(): void {
+    this.screens.ending.classList.add('fade-black');
+    this.studioLogo.src = `${import.meta.env.BASE_URL}thengakola-logo.jpg`;
     this.endingLine1.classList.add('hidden');
     this.endingLine2.classList.add('hidden');
     this.endingFinal.classList.remove('hidden');

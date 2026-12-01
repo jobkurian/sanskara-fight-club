@@ -547,7 +547,8 @@ kbd {
 .ko-text { color: var(--yellow); top: 40%; font-size: clamp(60px, 12vw, 160px); }
 
 /* ---------------- ending ---------------- */
-.ending-screen { background: radial-gradient(circle at 50% 50%, rgba(10, 6, 12, 0.35), rgba(6, 3, 8, 0.96)); }
+.ending-screen { background: radial-gradient(circle at 50% 50%, rgba(10, 6, 12, 0.35), rgba(6, 3, 8, 0.96)); transition: background 1.2s ease; }
+.ending-screen.fade-black { background: #000000; }
 #ending { overflow-y: auto; padding-top: clamp(14px, 4vh, 48px); padding-bottom: 18px; }
 .ending-inner { text-align: center; display: flex; flex-direction: column; gap: clamp(12px, 2.4vh, 26px); align-items: center; max-width: 96vw; }
 .ending-line { max-width: 96vw; }
@@ -562,7 +563,9 @@ kbd {
 }
 .ending-line.small { font-size: clamp(20px, 3vw, 40px); color: #e7d9ff; text-shadow: 0 6px 0 #1a0a2e, 0 0 40px rgba(160, 107, 255, 0.55); }
 @keyframes endingIn { from { opacity: 0; transform: translateY(26px) scale(0.94); } to { opacity: 1; transform: none; } }
-.ending-final { display: flex; flex-direction: column; gap: 10px; align-items: center; animation: fadeIn 1.4s ease-out; }
+.ending-final { display: flex; flex-direction: column; gap: 14px; align-items: center; animation: fadeIn 1.6s ease-out; }
+.studio-logo { width: clamp(160px, 28vw, 270px); height: auto; border-radius: 50%; box-shadow: 0 0 42px rgba(255, 207, 63, 0.3); }
+.final-studio { font-size: clamp(18px, 3.2vw, 38px); color: var(--cream); text-shadow: 0 4px 0 #000; letter-spacing: 2px; max-width: 92vw; text-align: center; }
 .final-title { font-size: clamp(26px, 5vw, 64px); color: var(--cream); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 #000; letter-spacing: 2px; }
 .final-sub { font-size: clamp(14px, 1.8vw, 24px); letter-spacing: 8px; color: var(--red); animation: readyBlink 1.4s infinite alternate; }
 .ending-final .btn { margin-top: 18px; }

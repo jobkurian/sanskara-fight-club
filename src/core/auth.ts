@@ -6,6 +6,45 @@ const VERIFIED_NAME_KEY = 'sfc_verified_name_v1';
 const TOKEN_HASH_KEY = 'sfc_unlock_token_hash_v1';
 const DEV_LAUNCH_KEY = 'sfc_dev_launch';
 
+export interface AccountProgress {
+  playerId?: string;
+  roundIndex?: number;
+  wins?: number;
+  completed?: boolean;
+  updatedAt?: string;
+}
+
+export async function loadAccountProgress(): Promise<AccountProgress | null> {
+  const hash = getStoredTokenHash();
+  if (!hash) return null;
+  try {
+    const res = await fetch(`${API_BASE}/progress/get`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hash }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; progress?: AccountProgress | null };
+    return data.ok ? data.progress ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAccountProgress(progress: AccountProgress): Promise<void> {
+  const hash = getStoredTokenHash();
+  if (!hash) return;
+  try {
+    await fetch(`${API_BASE}/progress/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hash, progress }),
+    });
+  } catch {
+    // Ignore offline errors
+  }
+}
+
 function consumeDevLaunch(): DevLaunchMode | null {
   try {
     const val = sessionStorage.getItem(DEV_LAUNCH_KEY);

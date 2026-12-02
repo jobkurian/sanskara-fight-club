@@ -2,6 +2,14 @@ interface Env {
   SANSKARA_TOKENS_KV: KVNamespace;
 }
 
+interface TokenProgress {
+  playerId?: string;
+  roundIndex?: number;
+  wins?: number;
+  completed?: boolean;
+  updatedAt?: string;
+}
+
 interface TokenRecord {
   status: 'master' | 'unused' | 'used';
   token?: string;
@@ -12,6 +20,7 @@ interface TokenRecord {
   country?: string;
   lat?: string;
   lon?: string;
+  progress?: TokenProgress;
 }
 
 const CONFIG_GATE_KEY = '__config:token_gate_enabled';
@@ -70,6 +79,12 @@ function parseRecord(raw: string | null): TokenRecord | null {
         token: typeof parsed.token === 'string' ? parsed.token : undefined,
         usedAt: typeof parsed.usedAt === 'string' ? parsed.usedAt : undefined,
         name: typeof parsed.name === 'string' ? parsed.name : undefined,
+        ip: typeof parsed.ip === 'string' ? parsed.ip : undefined,
+        city: typeof parsed.city === 'string' ? parsed.city : undefined,
+        country: typeof parsed.country === 'string' ? parsed.country : undefined,
+        lat: typeof parsed.lat === 'string' ? parsed.lat : undefined,
+        lon: typeof parsed.lon === 'string' ? parsed.lon : undefined,
+        progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : undefined,
       };
     }
   } catch {
@@ -189,6 +204,46 @@ export default {
       if (!record) {
         return json({ ok: false, error: 'This token has been revoked.' }, 403, request);
       }
+      return json({ ok: true }, 200, request);
+    }
+
+    if (url.pathname === '/progress/get') {
+      let hash = '';
+      try {
+        const body = (await request.json()) as { hash?: unknown };
+        if (typeof body.hash === 'string') hash = body.hash.trim();
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+      if (!hash) return json({ ok: false, error: 'Missing hash' }, 400, request);
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      if (!record) return json({ ok: false, error: 'Account not found' }, 404, request);
+      return json({ ok: true, name: record.name ?? null, progress: record.progress ?? null }, 200, request);
+    }
+
+    if (url.pathname === '/progress/save') {
+      let hash = '';
+      let progress: TokenProgress | null = null;
+      try {
+        const body = (await request.json()) as { hash?: unknown; progress?: unknown };
+        if (typeof body.hash === 'string') hash = body.hash.trim();
+        if (body.progress && typeof body.progress === 'object') {
+          progress = body.progress as TokenProgress;
+        }
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+      if (!hash || !progress) return json({ ok: false, error: 'Missing hash or progress' }, 400, request);
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      if (!record) return json({ ok: false, error: 'Account not found' }, 404, request);
+      record.progress = {
+        playerId: typeof progress.playerId === 'string' ? progress.playerId : undefined,
+        roundIndex: typeof progress.roundIndex === 'number' ? progress.roundIndex : 0,
+        wins: typeof progress.wins === 'number' ? progress.wins : 0,
+        completed: Boolean(progress.completed),
+        updatedAt: new Date().toISOString(),
+      };
+      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       return json({ ok: true }, 200, request);
     }
 

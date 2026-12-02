@@ -10,7 +10,7 @@ import { buildCampaign } from './game/campaign';
 import type { CharacterDef, FighterId, InputState } from './game/types';
 import { Input } from './core/input';
 import { LobbyClient, type LobbyMessage, type MatchSnapshot } from './core/multiplayer';
-import { requireAccessToken } from './core/auth';
+import { requireAccessToken, loadAccountProgress, saveAccountProgress } from './core/auth';
 import type { DevLaunchMode } from './core/admin';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { AudioEngine } from './audio/audio';
@@ -280,6 +280,12 @@ class Game {
   }
 
   private startRound(): void {
+    void saveAccountProgress({
+      playerId: this.playerId,
+      roundIndex: this.roundIndex,
+      wins: this.roundIndex,
+      completed: false,
+    });
     this.cinematics.abort();
     const playerDef = getCharacter(this.playerId);
     const opponentId = this.campaign[this.roundIndex] ?? 'swami';

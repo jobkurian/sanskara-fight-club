@@ -141,11 +141,28 @@ export function setupAdminPanel(
         : '0/4';
       tdProg.append(barWrap, progLabel);
 
-      const tdIp = document.createElement('td');
-      tdIp.className = 'mono';
-      tdIp.textContent = item.ip ? item.ip : '—';
+      const tdAction = document.createElement('td');
+      tdAction.className = 'admin-actions-cell';
 
-      const tdLoc = document.createElement('td');
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'admin-detail-row hidden';
+      const detailTd = document.createElement('td');
+      detailTd.colSpan = 4;
+
+      const detailGrid = document.createElement('div');
+      detailGrid.className = 'admin-detail-grid';
+
+      const usedItem = document.createElement('div');
+      usedItem.innerHTML = `<span class="detail-k">USED AT:</span> <span class="detail-v">${item.usedAt ? new Date(item.usedAt).toLocaleString() : 'Not used yet'}</span>`;
+
+      const ipItem = document.createElement('div');
+      ipItem.innerHTML = `<span class="detail-k">IP:</span> <span class="detail-v mono">${item.ip ?? '—'}</span>`;
+
+      const locItem = document.createElement('div');
+      const locLabel = document.createElement('span');
+      locLabel.className = 'detail-k';
+      locLabel.textContent = 'LOCATION: ';
+      locItem.appendChild(locLabel);
       if (item.lat && item.lon) {
         const label = [item.city, item.country].filter(Boolean).join(', ') || `${item.lat}, ${item.lon}`;
         const link = document.createElement('a');
@@ -154,27 +171,35 @@ export function setupAdminPanel(
         link.rel = 'noopener noreferrer';
         link.className = 'admin-map-link';
         link.textContent = `📍 ${label}`;
-        tdLoc.appendChild(link);
+        locItem.appendChild(link);
       } else {
-        tdLoc.textContent = '—';
+        const dash = document.createElement('span');
+        dash.className = 'detail-v';
+        dash.textContent = '—';
+        locItem.appendChild(dash);
       }
 
-      const tdStatus = document.createElement('td');
-      const badge = document.createElement('span');
-      if (item.status === 'master') {
-        badge.className = 'badge master';
-        badge.textContent = 'MASTER';
-      } else if (item.status === 'unused') {
-        badge.className = 'badge unused';
-        badge.textContent = 'UNUSED';
-      } else {
-        badge.className = 'badge used';
-        badge.textContent = item.usedAt ? `USED · ${item.usedAt.slice(0, 10)}` : 'USED';
-      }
-      tdStatus.appendChild(badge);
+      const progItem = document.createElement('div');
+      progItem.className = 'admin-detail-prog';
+      const progK = document.createElement('span');
+      progK.className = 'detail-k';
+      progK.textContent = 'PROGRESS:';
+      progItem.append(progK, barWrap, progLabel);
 
-      const tdAction = document.createElement('td');
-      tdAction.className = 'admin-actions-cell';
+      detailGrid.append(usedItem, progItem, ipItem, locItem);
+      detailTd.appendChild(detailGrid);
+      detailTr.appendChild(detailTd);
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'admin-btn small-btn';
+      toggleBtn.textContent = 'DETAILS ▾';
+      toggleBtn.addEventListener('click', () => {
+        const open = !detailTr.classList.contains('hidden');
+        detailTr.classList.toggle('hidden', open);
+        toggleBtn.textContent = open ? 'DETAILS ▾' : 'DETAILS ▴';
+      });
+      tdAction.appendChild(toggleBtn);
 
       if (item.token) {
         const copyBtn = document.createElement('button');
@@ -210,8 +235,22 @@ export function setupAdminPanel(
         tdAction.textContent = '—';
       }
 
-      tr.append(tdToken, tdName, tdProg, tdIp, tdLoc, tdStatus, tdAction);
-      tableBody.appendChild(tr);
+      const tdStatus = document.createElement('td');
+      const badge = document.createElement('span');
+      if (item.status === 'master') {
+        badge.className = 'badge master';
+        badge.textContent = 'MASTER';
+      } else if (item.status === 'unused') {
+        badge.className = 'badge unused';
+        badge.textContent = 'UNUSED';
+      } else {
+        badge.className = 'badge used';
+        badge.textContent = 'USED';
+      }
+      tdStatus.appendChild(badge);
+
+      tr.append(tdToken, tdName, tdStatus, tdAction);
+      tableBody.append(tr, detailTr);
     }
   }
 

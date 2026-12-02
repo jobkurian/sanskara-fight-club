@@ -77,6 +77,23 @@ function markBrowserUnlocked(firstName: string, tokenHash: string): void {
   }
 }
 
+let heartbeatStarted = false;
+function startHeartbeat(hash: string): void {
+  if (heartbeatStarted || !hash) return;
+  heartbeatStarted = true;
+  const ping = () => {
+    if (document.visibilityState === 'hidden') return;
+    void fetch(`${API_BASE}/heartbeat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hash }),
+    }).catch(() => {});
+  };
+  ping();
+  window.setInterval(ping, 30_000);
+  document.addEventListener('visibilitychange', ping);
+}
+
 function clearBrowserUnlock(): void {
   try {
     localStorage.removeItem(UNLOCKED_STORAGE_KEY);
@@ -161,6 +178,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
   if (storedHash) {
     const active = await isTokenStillActive(storedHash);
     if (active) {
+      startHeartbeat(storedHash);
       gate.classList.add('hidden');
       title.classList.remove('hidden');
       return consumeDevLaunch();
@@ -214,6 +232,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
             body: JSON.stringify({ token, firstName }),
           }).catch(() => {});
           markBrowserUnlocked(firstName, data.hash);
+          startHeartbeat(data.hash);
           title.classList.remove('hidden');
           resolve(consumeDevLaunch());
           return;

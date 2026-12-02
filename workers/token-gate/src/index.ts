@@ -20,6 +20,7 @@ interface TokenRecord {
   country?: string;
   lat?: string;
   lon?: string;
+  lastSeen?: string;
   progress?: TokenProgress;
 }
 
@@ -84,6 +85,7 @@ function parseRecord(raw: string | null): TokenRecord | null {
         country: typeof parsed.country === 'string' ? parsed.country : undefined,
         lat: typeof parsed.lat === 'string' ? parsed.lat : undefined,
         lon: typeof parsed.lon === 'string' ? parsed.lon : undefined,
+        lastSeen: typeof parsed.lastSeen === 'string' ? parsed.lastSeen : undefined,
         progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : undefined,
       };
     }
@@ -204,6 +206,24 @@ export default {
       if (!record) {
         return json({ ok: false, error: 'This token has been revoked.' }, 403, request);
       }
+      record.lastSeen = new Date().toISOString();
+      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+      return json({ ok: true }, 200, request);
+    }
+
+    if (url.pathname === '/heartbeat') {
+      let hash = '';
+      try {
+        const body = (await request.json()) as { hash?: unknown };
+        if (typeof body.hash === 'string') hash = body.hash.trim();
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+      if (!hash) return json({ ok: false }, 400, request);
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      if (!record) return json({ ok: false }, 404, request);
+      record.lastSeen = new Date().toISOString();
+      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       return json({ ok: true }, 200, request);
     }
 
@@ -287,6 +307,7 @@ export default {
                 country: rec?.country,
                 lat: rec?.lat,
                 lon: rec?.lon,
+                lastSeen: rec?.lastSeen,
                 progress: rec?.progress,
               };
             }),

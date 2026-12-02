@@ -783,6 +783,9 @@ kbd {
 .detail-k { color: #a99f91; font-weight: 700; letter-spacing: 0.8px; margin-right: 4px; }
 .detail-v { color: #f4efe6; }
 .admin-detail-prog { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-status-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.badge.online { background: rgba(72, 199, 142, 0.22); color: #6ef7b2; }
+.badge.offline { background: rgba(255, 255, 255, 0.08); color: #8c8276; }
 
 /* ---------------- mobile touch controls ---------------- */
 .touch-controls {

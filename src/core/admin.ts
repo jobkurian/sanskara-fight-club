@@ -11,6 +11,7 @@ interface TokenItem {
   country?: string;
   lat?: string;
   lon?: string;
+  lastSeen?: string;
   progress?: {
     playerId?: string;
     roundIndex?: number;
@@ -236,6 +237,7 @@ export function setupAdminPanel(
       }
 
       const tdStatus = document.createElement('td');
+      tdStatus.className = 'admin-status-cell';
       const badge = document.createElement('span');
       if (item.status === 'master') {
         badge.className = 'badge master';
@@ -247,7 +249,11 @@ export function setupAdminPanel(
         badge.className = 'badge used';
         badge.textContent = 'USED';
       }
-      tdStatus.appendChild(badge);
+      const isOnline = Boolean(item.lastSeen && Date.now() - Date.parse(item.lastSeen) < 60_000);
+      const presence = document.createElement('span');
+      presence.className = `badge ${isOnline ? 'online' : 'offline'}`;
+      presence.textContent = isOnline ? '● ONLINE' : '○ OFFLINE';
+      tdStatus.append(badge, presence);
 
       tr.append(tdToken, tdName, tdStatus, tdAction);
       tableBody.append(tr, detailTr);

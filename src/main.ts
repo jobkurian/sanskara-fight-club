@@ -104,6 +104,7 @@ class Game {
   private endingStage = 0;
 
   private time = 0;
+  private stepTimer: [number, number] = [0.12, 0.12];
   private menuActors: MenuActor[] = [];
   private settingsReturn: 'title' | 'pause' = 'title';
 
@@ -513,6 +514,25 @@ class Game {
     this.rigs[1].root.position.x = f1.x;
     animateRig(this.rigs[0], f0, this.time, dt);
     animateRig(this.rigs[1], f1, this.time, dt);
+    this.playFootsteps(0, f0, dt);
+    this.playFootsteps(1, f1, dt);
+  }
+
+  /** Canvas footsteps: cadence follows walk/run speed and pans with arena position. */
+  private playFootsteps(index: 0 | 1, f: Fighter, dt: number): void {
+    const moving = f.y <= 0.001 && (f.state === 'walk' || f.state === 'run') && Math.abs(f.moveVel) > 0.01;
+    if (!moving) {
+      this.stepTimer[index] = 0.12;
+      return;
+    }
+    this.stepTimer[index] -= dt;
+    if (this.stepTimer[index] > 0) return;
+    const running = f.state === 'run';
+    this.stepTimer[index] = running ? 0.235 : 0.35;
+    this.audio.sfx('step', {
+      pan: Math.max(-0.75, Math.min(0.75, f.x / 4)),
+      level: running ? 0.85 : 0.55,
+    });
   }
 
   private handleEvents(events: ReturnType<Match['drain']>): void {
@@ -538,6 +558,7 @@ class Game {
           break;
         case 'land': {
           const fighter = match.fighters[ev.by];
+          this.audio.sfx('land', { pan: Math.max(-0.75, Math.min(0.75, fighter.x / 4)), level: 0.8 });
           this.fx.burst(fighter.x, 0.12, 0.1, 0xe8dcc2, 6, 1.6);
           break;
         }

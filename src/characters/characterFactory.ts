@@ -870,6 +870,35 @@ export function buildCharacter(def: CharacterDef): Rig {
     props.staff = staff;
   }
 
+  // Stable node names so the same rig can be rebuilt from an exported .glb
+  const namedParts: Array<[THREE.Object3D, string]> = [
+    [root, 'CharacterRoot'],
+    [body, 'Body'],
+    [hips, 'Hips'],
+    [waist, 'Waist'],
+    [torso, 'Torso'],
+    [neck, 'Neck'],
+    [head, 'Head'],
+    [armL.shoulder, 'Shoulder_L'],
+    [armR.shoulder, 'Shoulder_R'],
+    [armL.elbow, 'Elbow_L'],
+    [armR.elbow, 'Elbow_R'],
+    [armL.hand, 'Hand_L'],
+    [armR.hand, 'Hand_R'],
+    [legL.hip, 'Hip_L'],
+    [legR.hip, 'Hip_R'],
+    [legL.knee, 'Knee_L'],
+    [legR.knee, 'Knee_R'],
+    [legL.foot, 'Foot_L'],
+    [legR.foot, 'Foot_R'],
+    [browL, 'Brow_L'],
+    [browR, 'Brow_R'],
+    [mouthObj, 'Mouth'],
+    [shadow, 'Shadow'],
+  ];
+  for (const [obj, name] of namedParts) obj.name = name;
+  for (const [key, obj] of Object.entries(props)) obj.name = `Prop_${key}`;
+
   root.scale.setScalar(def.scale);
   return {
     root,
@@ -1639,6 +1668,87 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
     m.emissive.setRGB(flash * 0.85, flash * 0.8, flash * 0.7);
     m.emissiveIntensity = 1;
   }
+}
+
+/**
+ * Rebuilds a {@link Rig} from an exported .glb hierarchy, matching the node names
+ * written by {@link buildCharacter}. Returns null when the file is missing the
+ * joint structure (caller then falls back to building the model in code).
+ */
+export function rigFromScene(root: THREE.Object3D, def: CharacterDef): Rig | null {
+  const find = (name: string): THREE.Object3D | null => root.getObjectByName(name) ?? null;
+  const required = [
+    'Body',
+    'Hips',
+    'Waist',
+    'Torso',
+    'Neck',
+    'Head',
+    'Shoulder_L',
+    'Shoulder_R',
+    'Elbow_L',
+    'Elbow_R',
+    'Hand_L',
+    'Hand_R',
+    'Hip_L',
+    'Hip_R',
+    'Knee_L',
+    'Knee_R',
+    'Foot_L',
+    'Foot_R',
+    'Shadow',
+    'Brow_L',
+    'Brow_R',
+    'Mouth',
+  ];
+  for (const name of required) if (!find(name)) return null;
+
+  const rootNode = (find('CharacterRoot') ?? root) as THREE.Group;
+  const mats: THREE.MeshStandardMaterial[] = [];
+  const props: Record<string, THREE.Object3D> = {};
+  rootNode.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      const material = mesh.material as THREE.Material | THREE.Material[];
+      for (const m of Array.isArray(material) ? material : [material]) {
+        if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) mats.push(m as THREE.MeshStandardMaterial);
+      }
+    }
+    if (obj.name.startsWith('Prop_')) props[obj.name.slice(5)] = obj;
+  });
+
+  return {
+    root: rootNode,
+    body: find('Body') as THREE.Group,
+    hips: find('Hips') as THREE.Group,
+    waist: find('Waist') as THREE.Group,
+    torso: find('Torso') as THREE.Group,
+    neck: find('Neck') as THREE.Group,
+    head: find('Head') as THREE.Group,
+    armL: find('Shoulder_L') as THREE.Group,
+    armR: find('Shoulder_R') as THREE.Group,
+    elbowL: find('Elbow_L') as THREE.Group,
+    elbowR: find('Elbow_R') as THREE.Group,
+    handL: find('Hand_L') as THREE.Group,
+    handR: find('Hand_R') as THREE.Group,
+    legL: find('Hip_L') as THREE.Group,
+    legR: find('Hip_R') as THREE.Group,
+    kneeL: find('Knee_L') as THREE.Group,
+    kneeR: find('Knee_R') as THREE.Group,
+    footL: find('Foot_L') as THREE.Group,
+    footR: find('Foot_R') as THREE.Group,
+    browL: find('Brow_L') as THREE.Mesh,
+    browR: find('Brow_R') as THREE.Mesh,
+    mouthObj: find('Mouth') as THREE.Mesh,
+    shadow: find('Shadow') as THREE.Mesh,
+    cloth: {},
+    clothLagX: 0,
+    clothLagY: 0,
+    mats,
+    props,
+    def,
+    hop: 0,
+  };
 }
 
 function defKey(rig: Rig): string {

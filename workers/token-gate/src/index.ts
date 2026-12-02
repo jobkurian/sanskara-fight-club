@@ -109,7 +109,7 @@ export default {
       const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
 
       if (record?.status === 'master') {
-        return json({ ok: true, type: 'master' }, 200, request);
+        return json({ ok: true, type: 'master', hash }, 200, request);
       }
 
       if (record?.status === 'unused') {
@@ -119,7 +119,7 @@ export default {
           usedAt: new Date().toISOString(),
         };
         await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(updated));
-        return json({ ok: true, type: 'one-time' }, 200, request);
+        return json({ ok: true, type: 'one-time', hash }, 200, request);
       }
 
       if (record?.status === 'used') {
@@ -150,6 +150,24 @@ export default {
         record.name = firstName;
         if (!record.token) record.token = token;
         await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+      }
+      return json({ ok: true }, 200, request);
+    }
+
+    if (url.pathname === '/check') {
+      let hash = '';
+      try {
+        const body = (await request.json()) as { hash?: unknown };
+        if (typeof body.hash === 'string') hash = body.hash.trim();
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+      if (!hash) {
+        return json({ ok: false, error: 'Missing token hash' }, 403, request);
+      }
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      if (!record) {
+        return json({ ok: false, error: 'This token has been revoked.' }, 403, request);
       }
       return json({ ok: true }, 200, request);
     }

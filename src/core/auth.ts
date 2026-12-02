@@ -1,8 +1,9 @@
 import type { DevLaunchMode } from './admin';
 
-const TOKEN_VERIFY_URL = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify';
+const API_BASE = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev';
 const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
 const VERIFIED_NAME_KEY = 'sfc_verified_name_v1';
+const TOKEN_HASH_KEY = 'sfc_unlock_token_hash_v1';
 const DEV_LAUNCH_KEY = 'sfc_dev_launch';
 
 function consumeDevLaunch(): DevLaunchMode | null {
@@ -18,20 +19,50 @@ function consumeDevLaunch(): DevLaunchMode | null {
   return null;
 }
 
-function isBrowserUnlocked(): boolean {
+function getStoredTokenHash(): string | null {
   try {
-    return localStorage.getItem(UNLOCKED_STORAGE_KEY) === '1';
+    if (localStorage.getItem(UNLOCKED_STORAGE_KEY) !== '1') return null;
+    return localStorage.getItem(TOKEN_HASH_KEY);
   } catch {
-    return false;
+    return null;
   }
 }
 
-function markBrowserUnlocked(firstName: string): void {
+function markBrowserUnlocked(firstName: string, tokenHash: string): void {
   try {
     localStorage.setItem(UNLOCKED_STORAGE_KEY, '1');
     localStorage.setItem(VERIFIED_NAME_KEY, firstName);
+    localStorage.setItem(TOKEN_HASH_KEY, tokenHash);
   } catch {
     // Ignore storage errors in restricted environments
+  }
+}
+
+function clearBrowserUnlock(): void {
+  try {
+    localStorage.removeItem(UNLOCKED_STORAGE_KEY);
+    localStorage.removeItem(VERIFIED_NAME_KEY);
+    localStorage.removeItem(TOKEN_HASH_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+async function isTokenStillActive(hash: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/check`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hash }),
+    });
+    if (res.status === 403 || res.status === 401) {
+      return false;
+    }
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    return res.ok ? Boolean(data.ok) : true;
+  } catch {
+    // If offline/network error, don't spuriously wipe local unlock
+    return true;
   }
 }
 
@@ -49,25 +80,21 @@ function promptFirstName(): Promise<string> {
   nameInput.focus();
 
   return new Promise((resolve) => {
-    nameForm.addEventListener(
-      'submit',
-      (e) => {
-        e.preventDefault();
-        const firstName = nameInput.value.trim();
-        if (!firstName) {
-          nameError.textContent = 'Please enter your first name.';
-          nameInput.focus();
-          return;
-        }
-        nameGate.classList.add('hidden');
-        resolve(firstName);
-      },
-      { once: false },
-    );
+    nameForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const firstName = nameInput.value.trim();
+      if (!firstName) {
+        nameError.textContent = 'Please enter your first name.';
+        nameInput.focus();
+        return;
+      }
+      nameGate.classList.add('hidden');
+      resolve(firstName);
+    });
   });
 }
 
-export function requireAccessToken(): Promise<DevLaunchMode | null> {
+export async function requireAccessToken(): Promise<DevLaunchMode | null> {
   const gate = document.getElementById('gate');
   const title = document.getElementById('title');
   const form = document.getElementById('gateForm') as HTMLFormElement | null;
@@ -76,13 +103,21 @@ export function requireAccessToken(): Promise<DevLaunchMode | null> {
   const submitBtn = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
 
   if (!gate || !title || !form || !input || !errorEl) {
-    return Promise.resolve(null);
+    return null;
   }
 
-  if (isBrowserUnlocked()) {
-    gate.classList.add('hidden');
-    title.classList.remove('hidden');
-    return Promise.resolve(consumeDevLaunch());
+  const storedHash = getStoredTokenHash();
+  if (storedHash) {
+    const active = await isTokenStillActive(storedHash);
+    if (active) {
+      gate.classList.add('hidden');
+      title.classList.remove('hidden');
+      return consumeDevLaunch();
+    }
+    clearBrowserUnlock();
+    errorEl.textContent = 'Your access token has been revoked. Please enter a new token.';
+  } else {
+    clearBrowserUnlock();
   }
 
   input.focus();
@@ -107,25 +142,29 @@ export function requireAccessToken(): Promise<DevLaunchMode | null> {
       }
 
       try {
-        const res = await fetch(TOKEN_VERIFY_URL, {
+        const res = await fetch(`${API_BASE}/verify`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token }),
         });
 
-        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          hash?: string;
+          error?: string;
+        };
 
-        if (res.ok && data.ok) {
+        if (res.ok && data.ok && data.hash) {
           gate.classList.add('hidden');
           const firstName = await promptFirstName();
-          void fetch('https://sanskara-token-gate.ishaanroshanvt.workers.dev/verify-name', {
+          void fetch(`${API_BASE}/verify-name`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ token, firstName }),
           }).catch(() => {});
-          markBrowserUnlocked(firstName);
+          markBrowserUnlocked(firstName, data.hash);
           title.classList.remove('hidden');
-          resolve(null);
+          resolve(consumeDevLaunch());
           return;
         }
 

@@ -213,7 +213,7 @@ export class AudioEngine {
   }
 
   // ------------------------------------------------------------ effects
-  sfx(name: SfxName): void {
+  sfx(name: SfxName, _opts?: { pan?: number; level?: number }): void {
     this.unlock();
     const ctx = this.ctx;
     if (!ctx) return;

@@ -28,8 +28,6 @@ export type SfxName =
   | 'combo'
   | 'countdown'
   | 'water'
-  | 'step'
-  | 'land'
   | 'explosion';
 
 interface TrackDef {
@@ -86,8 +84,6 @@ export class AudioEngine {
   private sfxBus: GainNode | null = null;
   private voiceBus: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
-  private roomIn: GainNode | null = null;
-  private out: AudioNode | null = null;
   private settings: GameSettings;
   private track: TrackName = 'none';
   private step = 0;
@@ -131,15 +127,6 @@ export class AudioEngine {
     voice.connect(master);
     master.connect(limiter);
     limiter.connect(ctx.destination);
-
-    // Small synthetic room so impacts and crowd noise have a tail instead of dying dry.
-    const room = ctx.createConvolver();
-    room.buffer = this.impulseResponse(ctx, 0.62);
-    const roomIn = ctx.createGain();
-    roomIn.gain.value = 0.55;
-    roomIn.connect(room);
-    room.connect(master);
-    this.roomIn = roomIn;
 
     this.master = master;
     this.musicBus = music;
@@ -192,7 +179,7 @@ export class AudioEngine {
     env.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + Math.min(0.015, dur * 0.3));
     env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(env);
-    env.connect(opts.dest ?? this.out ?? this.sfxBus ?? ctx.destination);
+    env.connect(opts.dest ?? this.sfxBus ?? ctx.destination);
     osc.start(start);
     osc.stop(start + dur + 0.03);
   }
@@ -220,272 +207,138 @@ export class AudioEngine {
     env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     src.connect(filter);
     filter.connect(env);
-    env.connect(dest ?? this.out ?? this.sfxBus ?? ctx.destination);
+    env.connect(dest ?? this.sfxBus ?? ctx.destination);
     src.start(start);
     src.stop(start + dur + 0.03);
   }
 
-  private impulseResponse(ctx: AudioContext, seconds: number): AudioBuffer {
-    const len = Math.max(1, Math.floor(ctx.sampleRate * seconds));
-    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = buf.getChannelData(ch);
-      for (let i = 0; i < len; i++) {
-        const decay = Math.pow(1 - i / len, 3.2);
-        data[i] = (Math.random() * 2 - 1) * decay * 0.55;
-      }
-    }
-    return buf;
-  }
-
-  private dest(): AudioNode {
-    return this.out ?? this.sfxBus ?? this.ctx?.destination ?? this.ctx!.destination;
-  }
-
-  private sendRoom(node: AudioNode, amount: number): void {
-    if (!this.ctx || !this.roomIn) return;
-    const send = this.ctx.createGain();
-    send.gain.value = amount;
-    node.connect(send);
-    send.connect(this.roomIn);
-  }
-
-  /** Filtered noise transient: the "skin / cloth / air" layer of an impact. */
-  private burst(
-    start: number,
-    dur: number,
-    opts: {
-      f0: number;
-      f1?: number;
-      q?: number;
-      type?: BiquadFilterType;
-      gain: number;
-      attack?: number;
-      room?: number;
-    },
-  ): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.noiseBuf) return;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuf;
-    src.loop = true;
-    src.playbackRate.value = 0.85 + Math.random() * 0.35;
-    const filter = ctx.createBiquadFilter();
-    filter.type = opts.type ?? 'bandpass';
-    filter.frequency.setValueAtTime(Math.max(30, opts.f0), start);
-    if (opts.f1) filter.frequency.exponentialRampToValueAtTime(Math.max(30, opts.f1), start + dur);
-    filter.Q.value = opts.q ?? 1;
-    const env = ctx.createGain();
-    const atk = Math.max(0.002, opts.attack ?? 0.004);
-    env.gain.setValueAtTime(0.0001, start);
-    env.gain.linearRampToValueAtTime(Math.max(0.0002, opts.gain), start + Math.min(atk, dur * 0.5));
-    env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    src.connect(filter);
-    filter.connect(env);
-    env.connect(this.dest());
-    if (opts.room) this.sendRoom(env, opts.room);
-    src.start(start, Math.random() * 0.4);
-    src.stop(start + dur + 0.02);
-  }
-
-  /** Pitched body layer: the weight underneath a hit, bell or sub drop. */
-  private thump(
-    start: number,
-    f0: number,
-    f1: number,
-    dur: number,
-    gain: number,
-    type: OscillatorType = 'sine',
-    room = 0,
-  ): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, f0), start);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), start + dur);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, start);
-    env.gain.linearRampToValueAtTime(Math.max(0.0002, gain), start + 0.006);
-    env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    osc.connect(env);
-    env.connect(this.dest());
-    if (room) this.sendRoom(env, room);
-    osc.start(start);
-    osc.stop(start + dur + 0.02);
-  }
-
   // ------------------------------------------------------------ effects
-  sfx(name: SfxName, opts: { pan?: number; level?: number } = {}): void {
+  sfx(name: SfxName): void {
     this.unlock();
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime + 0.001;
     const vary = 0.94 + Math.random() * 0.12;
-
-    // Per-trigger output stage: level trim plus stereo placement on the SFX bus.
-    const levelNode = ctx.createGain();
-    levelNode.gain.value = Math.max(0, opts.level ?? 1);
-    const bus = this.sfxBus ?? ctx.destination;
-    if (opts.pan !== undefined) {
-      const panner = ctx.createStereoPanner();
-      panner.pan.value = Math.max(-1, Math.min(1, opts.pan));
-      levelNode.connect(panner);
-      panner.connect(bus);
-    } else {
-      levelNode.connect(bus);
-    }
-    const previousOut = this.out;
-    this.out = levelNode;
-
     switch (name) {
       case 'punch':
-        // knuckle crack, skin slap, body weight underneath
-        this.burst(t, 0.035, { f0: 3600 * vary, q: 0.7, gain: 0.5, type: 'highpass' });
-        this.burst(t, 0.09, { f0: 2000 * vary, f1: 520, q: 1.1, gain: 0.32, room: 0.12 });
-        this.thump(t, 150, 58, 0.13, 0.4, 'sine', 0.06);
+        this.noise(t, 0.075, 1500 * vary, 0.35, 0.9);
+        this.tone(t, 170, 0.09, 'sine', 0.34, { slideTo: 70 });
         break;
       case 'kick':
-        this.burst(t, 0.045, { f0: 2400 * vary, q: 0.6, gain: 0.45, type: 'highpass' });
-        this.burst(t, 0.14, { f0: 700, f1: 240, gain: 0.2, type: 'lowpass' });
-        this.thump(t, 104, 40, 0.22, 0.52, 'sine', 0.08);
+        this.noise(t, 0.11, 900 * vary, 0.4, 0.8);
+        this.tone(t, 110, 0.14, 'sine', 0.42, { slideTo: 45 });
         break;
       case 'block':
-        // guard absorbs the blow: wooden knock plus a short metallic ring
-        this.burst(t, 0.03, { f0: 2600, q: 2.2, gain: 0.3 });
-        this.burst(t, 0.06, { f0: 5200, q: 3, gain: 0.14 });
-        this.thump(t, 420, 300, 0.1, 0.16, 'triangle');
+        this.noise(t, 0.05, 3200 * vary, 0.22, 1.4);
+        this.tone(t, 900, 0.05, 'square', 0.1, { slideTo: 600 });
         break;
       case 'jump':
-        this.burst(t, 0.16, { f0: 1800 * vary, f1: 500, q: 0.9, gain: 0.16 });
-        this.burst(t, 0.07, { f0: 600, f1: 200, gain: 0.1, type: 'lowpass' });
+        this.tone(t, 260, 0.14, 'sine', 0.14, { slideTo: 640 });
         break;
       case 'whoosh':
-        this.burst(t, 0.26, { f0: 380 * vary, f1: 2100, q: 0.7, gain: 0.22, room: 0.08 });
+        this.noise(t, 0.2, 700 * vary, 0.16, 2.2);
         break;
       case 'impact':
-        this.burst(t, 0.02, { f0: 4200, gain: 0.3 });
-        this.burst(t, 0.28, { f0: 900, f1: 180, gain: 0.34, type: 'lowpass' });
-        this.thump(t, 92, 30, 0.34, 0.55, 'sine', 0.18);
+        this.noise(t, 0.3, 400, 0.5, 0.6);
+        this.tone(t, 90, 0.32, 'sawtooth', 0.34, { slideTo: 35 });
         break;
       case 'ko':
-        this.burst(t, 0.05, { f0: 3000, gain: 0.35 });
-        this.burst(t, 0.6, { f0: 1200, f1: 200, gain: 0.3, type: 'lowpass' });
-        this.thump(t, 140, 26, 0.95, 0.6, 'sine', 0.25);
+        this.tone(t, 220, 0.7, 'sawtooth', 0.32, { slideTo: 45 });
+        this.noise(t, 0.5, 600, 0.3, 0.7);
+        this.tone(t + 0.05, 110, 0.9, 'sine', 0.3, { slideTo: 40 });
         break;
       case 'bell':
-        // boxing bell: inharmonic partials with a long decay
-        for (let i = 0; i < 4; i++) {
-          const ratio = [1, 2.76, 5.4, 8.1][i];
-          this.thump(t, 1046 * ratio * vary, 1040 * ratio * vary, 0.95 - i * 0.14, 0.2 / (i + 1), 'sine', 0.35);
-        }
-        this.burst(t, 0.03, { f0: 5200, gain: 0.12 });
+        this.tone(t, 1046, 0.7, 'sine', 0.24, { slideTo: 1040 });
+        this.tone(t + 0.02, 1568, 0.6, 'sine', 0.16, { slideTo: 1560 });
+        this.tone(t, 523, 0.8, 'triangle', 0.12);
         break;
       case 'ui':
-        this.burst(t, 0.025, { f0: 3400, q: 1.6, gain: 0.2 });
-        this.thump(t, 760 * vary, 620 * vary, 0.05, 0.1, 'sine');
+        this.tone(t, 720, 0.07, 'square', 0.1, { slideTo: 960 });
         break;
       case 'charge':
-        this.burst(t, 0.62, { f0: 260, f1: 2600, q: 1.4, gain: 0.14, attack: 0.22, room: 0.1 });
-        this.thump(t, 160, 900, 0.62, 0.1, 'sine', 0.1);
+        this.tone(t, 160, 0.55, 'sawtooth', 0.16, { slideTo: 1200 });
+        this.noise(t, 0.5, 2600, 0.08, 0.8);
         break;
       case 'super':
-        this.burst(t, 0.38, { f0: 300, f1: 3000, q: 0.8, gain: 0.3, room: 0.15 });
-        this.thump(t, 120, 1200, 0.4, 0.18, 'triangle');
-        this.thump(t + 0.04, 90, 34, 0.5, 0.4, 'sine', 0.2);
+        this.noise(t, 0.45, 2200, 0.35, 0.6);
+        this.tone(t, 140, 0.5, 'square', 0.26, { slideTo: 900 });
+        this.tone(t + 0.05, 300, 0.5, 'sawtooth', 0.2, { slideTo: 1400 });
         break;
       case 'shock':
-        for (let i = 0; i < 5; i++) {
-          this.burst(t + i * 0.035 + Math.random() * 0.02, 0.06, { f0: 3800 + Math.random() * 1500, q: 2.5, gain: 0.2 });
-        }
-        this.thump(t, 180, 60, 0.35, 0.22, 'sawtooth', 0.08);
+        this.tone(t, 120, 0.42, 'sawtooth', 0.26, { slideTo: 88 });
+        this.tone(t, 610, 0.42, 'square', 0.12, { slideTo: 120 });
+        this.noise(t, 0.45, 4200, 0.24, 1.2);
         break;
       case 'phone':
-        // real DTMF dial tones instead of beeps
-        {
-          const rows = [697, 770, 852, 941];
-          const cols = [1209, 1336, 1477];
-          for (let i = 0; i < 4; i++) {
-            const at = t + i * 0.17;
-            this.thump(at, rows[i], rows[i], 0.09, 0.09, 'sine');
-            this.thump(at, cols[(i + 1) % 3], cols[(i + 1) % 3], 0.09, 0.07, 'sine');
-          }
+        for (let i = 0; i < 4; i++) {
+          this.tone(t + i * 0.16, 880, 0.09, 'square', 0.1);
+          this.tone(t + i * 0.16 + 0.08, 660, 0.07, 'square', 0.1);
         }
         break;
       case 'scream':
-        this.thump(t, 620, 300, 0.55, 0.18, 'sawtooth', 0.12);
-        this.burst(t, 0.5, { f0: 1500, f1: 700, q: 2.4, gain: 0.2, room: 0.14 });
+        this.tone(t, 520, 0.6, 'sawtooth', 0.2, { slideTo: 300 });
+        this.tone(t + 0.03, 700, 0.5, 'square', 0.1, { slideTo: 420 });
+        this.noise(t, 0.55, 1800, 0.24, 1.1);
         break;
       case 'brainwash':
-        [220, 277, 330].forEach((f, i) => this.thump(t + i * 0.02, f * vary, f * vary, 1.2, 0.07, 'sine', 0.4));
-        this.burst(t, 0.9, { f0: 900, f1: 1800, q: 3, gain: 0.07, attack: 0.3 });
+        for (let i = 0; i < 5; i++) {
+          const f = 220 * Math.pow(2, i / 5);
+          this.tone(t + i * 0.09, f, 1.1, 'sine', 0.09);
+        }
+        this.noise(t, 0.9, 900, 0.12, 3);
         break;
       case 'win':
-        [523, 659, 784].forEach((f, i) => {
-          this.thump(t + i * 0.02, f * vary, f * vary, 0.7, 0.12, 'sawtooth', 0.22);
-          this.burst(t + i * 0.02, 0.09, { f0: f * 2, q: 3, gain: 0.05 });
+        [523, 659, 784, 1046].forEach((f, i) => {
+          this.tone(t + i * 0.11, f, 0.28, 'triangle', 0.18);
+          this.tone(t + i * 0.11, f * 2, 0.2, 'sine', 0.06);
         });
-        this.thump(t + 0.36, 1046, 1046, 0.8, 0.1, 'triangle', 0.3);
         break;
       case 'crowd':
-        this.burst(t, 1.6, { f0: 900, f1: 1400, q: 0.5, gain: 0.16, attack: 0.25, room: 0.3 });
-        this.burst(t + 0.12, 1.3, { f0: 2200, f1: 1600, q: 0.6, gain: 0.1, attack: 0.2 });
-        this.burst(t, 1.4, { f0: 300, q: 0.4, gain: 0.08, attack: 0.3 });
+        this.noise(t, 1.1, 1400, 0.18, 0.5);
+        this.noise(t + 0.1, 0.9, 2400, 0.1, 0.4);
         break;
       case 'bassdrop':
-        this.burst(t, 0.2, { f0: 300, f1: 120, gain: 0.25, type: 'lowpass' });
-        this.thump(t, 130, 28, 0.7, 0.6, 'sine', 0.15);
+        this.tone(t, 140, 0.65, 'sine', 0.55, { slideTo: 32 });
+        this.tone(t, 90, 0.5, 'triangle', 0.4, { slideTo: 28 });
+        this.noise(t, 0.18, 350, 0.28, 0.7);
         break;
       case 'unlock':
-        this.burst(t, 0.02, { f0: 4500, gain: 0.1 });
-        this.thump(t, 1180, 1180, 0.07, 0.14, 'sine');
-        this.thump(t + 0.07, 1650, 1650, 0.09, 0.12, 'sine', 0.1);
+        this.tone(t, 1200, 0.05, 'sine', 0.16);
+        this.tone(t + 0.06, 1650, 0.07, 'sine', 0.18);
         break;
       case 'crackle':
-        for (let i = 0; i < 6; i++) {
-          this.burst(t + i * 0.07 + Math.random() * 0.04, 0.04, { f0: 3000 + Math.random() * 3000, q: 1.8, gain: 0.2 });
+        for (let i = 0; i < 5; i++) {
+          this.noise(t + i * 0.08, 0.045, 3800 + i * 350, 0.24, 1.8);
+          this.tone(t + i * 0.08, 420 + (i % 2) * 280, 0.04, 'square', 0.1);
         }
         break;
       case 'dodge':
-        this.burst(t, 0.16, { f0: 700 * vary, f1: 2400, q: 0.9, gain: 0.2 });
-        this.burst(t + 0.02, 0.1, { f0: 1600, f1: 700, gain: 0.1, type: 'lowpass' });
+        this.noise(t, 0.14, 1400 * vary, 0.22, 1.8);
+        this.tone(t, 380, 0.12, 'sine', 0.16, { slideTo: 780 });
         break;
       case 'whiff':
-        this.burst(t, 0.1, { f0: 900 * vary, f1: 2200, q: 1.6, gain: 0.12 });
+        this.noise(t, 0.09, 950 * vary, 0.14, 2.4);
         break;
       case 'combo':
-        this.burst(t, 0.02, { f0: 5200, q: 2, gain: 0.16 });
-        this.thump(t, 780, 1040, 0.09, 0.1, 'triangle', 0.1);
+        this.tone(t, 520, 0.08, 'triangle', 0.16, { slideTo: 780 });
+        this.tone(t + 0.05, 780, 0.1, 'sine', 0.14, { slideTo: 1040 });
         break;
       case 'countdown':
-        this.burst(t, 0.02, { f0: 4000, gain: 0.1 });
-        this.thump(t, 700 * vary, 700 * vary, 0.12, 0.12, 'sine');
+        this.tone(t, 660, 0.12, 'square', 0.14);
+        this.tone(t + 0.02, 880, 0.1, 'sine', 0.08);
         break;
       case 'water':
-        this.burst(t, 0.5, { f0: 1500, f1: 600, q: 2, gain: 0.12, attack: 0.02 });
-        for (let i = 0; i < 5; i++) {
-          this.thump(t + 0.1 + i * 0.1, 500 + Math.random() * 700, 900, 0.06, 0.06, 'sine');
+        this.noise(t, 0.65, 1100, 0.16, 2.2);
+        for (let i = 0; i < 6; i++) {
+          this.tone(t + i * 0.09, 320 + Math.random() * 480, 0.07, 'sine', 0.09, { slideTo: 720 });
         }
-        break;
-      case 'step':
-        // trainer on canvas: dull heel contact plus a small scuff
-        this.burst(t, 0.07, { f0: 900 * vary, f1: 300, gain: 0.1, type: 'lowpass' });
-        this.burst(t + 0.005, 0.03, { f0: 2400, q: 1.4, gain: 0.05 });
-        break;
-      case 'land':
-        this.burst(t, 0.14, { f0: 800, f1: 200, gain: 0.16, type: 'lowpass' });
-        this.thump(t, 120, 42, 0.18, 0.3, 'sine', 0.08);
         break;
       case 'explosion':
-        this.burst(t, 0.5, { f0: 600, f1: 120, gain: 0.35, type: 'lowpass' });
-        this.thump(t, 110, 26, 0.6, 0.6, 'sine', 0.2);
-        for (let i = 0; i < 4; i++) {
-          this.burst(t + 0.1 + i * 0.06, 0.05, { f0: 2500, q: 1.5, gain: 0.08 });
-        }
+        this.noise(t, 0.55, 280, 0.52, 0.55);
+        this.tone(t, 120, 0.45, 'sawtooth', 0.36, { slideTo: 30 });
+        this.tone(t + 0.04, 80, 0.5, 'sine', 0.38, { slideTo: 24 });
         break;
     }
-
-    this.out = previousOut;
   }
 
   powerSound(kind: 'smash' | 'shock' | 'rage' | 'phone' | 'brainwash'): void {

@@ -1,4 +1,5 @@
-import type { FighterId, FighterState, InputState } from '../game/types';
+import type { FighterId, InputState } from '../game/types';
+import type { Fighter } from '../game/fight';
 
 const LOBBY_HTTP = 'https://sanskara-lobby.ishaanroshanvt.workers.dev';
 const LOBBY_WS = 'wss://sanskara-lobby.ishaanroshanvt.workers.dev';
@@ -12,13 +13,10 @@ export interface FighterSnapshot {
   hp: number;
   maxHp: number;
   kazhap: number;
-  state: FighterState;
-  stateTime: number;
+  state: Fighter['state'];
   flash: number;
   comboCount: number;
   comboTimer: number;
-  blocking: boolean;
-  dodging: boolean;
 }
 
 export interface MatchSnapshot {

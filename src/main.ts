@@ -813,7 +813,7 @@ class Game {
 
     btnBack?.addEventListener('click', () => {
       leaveRoom();
-      this.openTitle();
+      this.toTitle();
     });
 
     btnLeave?.addEventListener('click', () => {
@@ -896,7 +896,8 @@ class Game {
     const d1 = getCharacter(p1);
     const d2 = getCharacter(p2);
     this.match = new Match(d1, d2, { round: 1, rounds: 1, boss: false });
-    this.rigs = [buildCharacter(d1, this.scene), buildCharacter(d2, this.scene)];
+    this.rigs = [buildCharacter(d1), buildCharacter(d2)];
+    this.scene.add(this.rigs[0].root, this.rigs[1].root);
     this.state = 'fight';
     this.paused = false;
     this.introActive = false;
@@ -928,12 +929,9 @@ class Game {
           maxHp: match.fighters[0].maxHp,
           kazhap: match.fighters[0].kazhap,
           state: match.fighters[0].state,
-          stateTime: match.fighters[0].stateTime,
           flash: match.fighters[0].flash,
           comboCount: match.fighters[0].comboCount,
           comboTimer: match.fighters[0].comboTimer,
-          blocking: match.fighters[0].blocking,
-          dodging: match.fighters[0].dodging,
         },
         {
           x: match.fighters[1].x,
@@ -945,12 +943,9 @@ class Game {
           maxHp: match.fighters[1].maxHp,
           kazhap: match.fighters[1].kazhap,
           state: match.fighters[1].state,
-          stateTime: match.fighters[1].stateTime,
           flash: match.fighters[1].flash,
           comboCount: match.fighters[1].comboCount,
           comboTimer: match.fighters[1].comboTimer,
-          blocking: match.fighters[1].blocking,
-          dodging: match.fighters[1].dodging,
         },
       ],
     };
@@ -976,12 +971,9 @@ class Game {
       f.maxHp = s.maxHp;
       f.kazhap = s.kazhap;
       f.state = s.state;
-      f.stateTime = s.stateTime;
       f.flash = s.flash;
       f.comboCount = s.comboCount;
       f.comboTimer = s.comboTimer;
-      f.blocking = s.blocking;
-      f.dodging = s.dodging;
     }
   }
 

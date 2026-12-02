@@ -57,6 +57,86 @@ for (const id of IDS) {
     ? { left: Math.round(w * rightStart), top: 0, width: Math.round(w * (1 - rightStart)), height: h }
     : { left: 0, top: 0, width: w, height: h };
 
+  // Helper: cleanly recolor shirt & trousers inside body silhouette while preserving real folds/shadows
+  async function styleOutfit(inputBuf, width, height, mode) {
+    if (id === 'swami') return inputBuf;
+    const { data, info } = await sharp(inputBuf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const bg = [data[0], data[1], data[2]];
+    const shirtRgb =
+      id === 'roy'
+        ? [226, 208, 175]
+        : id === 'rajan'
+          ? [164, 32, 82]
+          : id === 'sunitha'
+            ? [32, 106, 198]
+            : [222, 64, 126];
+    const pantRgb =
+      id === 'roy'
+        ? [206, 187, 154]
+        : id === 'rajan'
+          ? [18, 122, 132]
+          : id === 'sunitha'
+            ? [22, 72, 142]
+            : [178, 42, 95];
+
+    const headLimitY = mode === 'roster' ? height * 0.25 : height * 0.72;
+    const waistY = mode === 'roster' ? height * 0.65 : height * 1.1;
+
+    // Track horizontal body bounds per row using top-left studio backdrop sample
+    for (let y = 0; y < info.height; y++) {
+      let minX = info.width;
+      let maxX = -1;
+      for (let x = 0; x < info.width; x++) {
+        const i = (y * info.width + x) * info.channels;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const bgDist = Math.hypot(r - bg[0], g - bg[1], b - bg[2]);
+        const sat = (Math.max(r, g, b) - Math.min(r, g, b)) / Math.max(1, Math.max(r, g, b));
+        if (!(sat < 0.08 && bgDist < 24)) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+      }
+      if (y < headLimitY || maxX <= minX) continue;
+
+      const trouserMinX = Math.max(minX + 4, Math.round(info.width * 0.14));
+      const trouserMaxX = Math.min(maxX - 4, Math.round(info.width * 0.84));
+      for (let x = minX; x <= maxX; x++) {
+        const i = (y * info.width + x) * info.channels;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const mx = Math.max(r, g, b);
+        const mn = Math.min(r, g, b);
+        const sat = (mx - mn) / Math.max(1, mx);
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        const bgDist = Math.hypot(r - bg[0], g - bg[1], b - bg[2]);
+
+        // Inside the trouser region (below shirt hem & arm-waist gap), recolor neutral grey fabric cleanly
+        const inTrouserCore =
+          y > height * 0.86 && x > trouserMinX && x < trouserMaxX && sat < 0.14 && luma > 68 && luma <= 165;
+        const isShirt = sat < 0.18 && luma > 148 && bgDist >= 22;
+
+        if (isShirt) {
+          const shade = Math.min(1.12, luma / 222);
+          data[i] = Math.min(255, Math.round(shirtRgb[0] * shade));
+          data[i + 1] = Math.min(255, Math.round(shirtRgb[1] * shade));
+          data[i + 2] = Math.min(255, Math.round(shirtRgb[2] * shade));
+        } else if (inTrouserCore) {
+          const shade = Math.min(1.22, luma / 128);
+          data[i] = Math.min(255, Math.round(pantRgb[0] * shade));
+          data[i + 1] = Math.min(255, Math.round(pantRgb[1] * shade));
+          data[i + 2] = Math.min(255, Math.round(pantRgb[2] * shade));
+        }
+      }
+    }
+
+    return sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+      .png()
+      .toBuffer();
+  }
+
   // Card bust: head and a little neck, sized to the panel.
   const cardSize = Math.round(panel.width * (sheet ? 0.98 : 0.66));
   const cardLeft = Math.round(panel.left + panel.width / 2 - cardSize / 2);
@@ -67,7 +147,7 @@ for (const id of IDS) {
   const left = Math.round(panel.left + panel.width / 2 - size / 2);
   const top = Math.round(panel.top + panel.height * (sheet ? 0.2 : 0.12));
 
-  await sharp(src)
+  const cardBuf = await sharp(src)
     .extract({
       left: Math.max(0, Math.min(w - cardSize, cardLeft)),
       top: Math.max(0, Math.min(h - cardSize, cardTop)),
@@ -75,22 +155,28 @@ for (const id of IDS) {
       height: Math.min(cardSize, h),
     })
     .resize(512, 512, { fit: 'cover' })
+    .png()
+    .toBuffer();
+  await sharp(await styleOutfit(cardBuf, 512, 512, 'card'))
     .webp({ quality: 88 })
     .toFile(join(OUT, `${id}-card.webp`));
 
-  // Roster card: the leftmost standing pose, head to thighs, so the uniform reads.
+  // Roster card: the leftmost standing pose, head to thighs, so the outfit reads.
   if (sheet) {
-    const poseW = Math.round(w * 0.235);
+    const poseW = Math.round(w * 0.212);
     const poseH = Math.round(poseW * 1.5);
     const poseTop = Math.round(h * 0.02);
-    await sharp(src)
+    const rosterBuf = await sharp(src)
       .extract({
-        left: Math.round(w * 0.025),
+        left: Math.round(w * 0.015),
         top: poseTop,
         width: Math.min(poseW, w),
         height: Math.min(poseH, h - poseTop),
       })
       .resize(512, 768, { fit: 'cover', position: 'top' })
+      .png()
+      .toBuffer();
+    await sharp(await styleOutfit(rosterBuf, 512, 768, 'roster'))
       .webp({ quality: 88 })
       .toFile(join(OUT, `${id}-roster.webp`));
   } else {

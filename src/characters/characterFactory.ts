@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CharacterDef } from '../game/types';
 import type { Fighter } from '../game/fight';
 import { CHARACTERS } from '../game/roster';
@@ -59,11 +60,14 @@ const box = (w: number, h: number, d: number): THREE.BoxGeometry => new THREE.Bo
 const sphere = (r: number, a = 14, b = 10): THREE.SphereGeometry => new THREE.SphereGeometry(r, a, b);
 
 const faceTextures = new Map<string, THREE.Texture>();
+const glbModels = new Map<string, THREE.Group>();
+const GLB_FIGHTERS = ['roy', 'valli'];
 
 export async function preloadFaces(): Promise<void> {
   const loader = new THREE.TextureLoader();
-  await Promise.all(
-    CHARACTERS.map(
+  const gltfLoader = new GLTFLoader();
+  await Promise.all([
+    ...CHARACTERS.map(
       (def) =>
         new Promise<void>((resolve) => {
           loader.load(
@@ -79,7 +83,119 @@ export async function preloadFaces(): Promise<void> {
           );
         }),
     ),
-  );
+    ...GLB_FIGHTERS.map(
+      (id) =>
+        new Promise<void>((resolve) => {
+          gltfLoader.load(
+            `${import.meta.env.BASE_URL}models/${id}.glb`,
+            (gltf) => {
+              glbModels.set(id, gltf.scene);
+              resolve();
+            },
+            undefined,
+            () => resolve(),
+          );
+        }),
+    ),
+  ]);
+}
+
+function buildGlbRig(def: CharacterDef, template: THREE.Group): Rig {
+  const root = template.clone(true);
+  const mats: THREE.MeshStandardMaterial[] = [];
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (obj.material instanceof THREE.MeshStandardMaterial) {
+        const cloned = obj.material.clone();
+        obj.material = cloned;
+        mats.push(cloned);
+      }
+    }
+  });
+
+  const getGroup = (name: string): THREE.Group => {
+    const found = root.getObjectByName(name);
+    if (found instanceof THREE.Group) return found;
+    const fallback = new THREE.Group();
+    fallback.name = name;
+    root.add(fallback);
+    return fallback;
+  };
+
+  const body = getGroup('Body');
+  const hips = getGroup('Hips');
+  const waist = getGroup('Waist');
+  const torso = getGroup('Torso');
+  const neck = getGroup('Neck');
+  const head = getGroup('Head');
+  const armL = getGroup('Shoulder_L');
+  const armR = getGroup('Shoulder_R');
+  const elbowL = getGroup('Elbow_L');
+  const elbowR = getGroup('Elbow_R');
+  const handL = getGroup('Hand_L');
+  const handR = getGroup('Hand_R');
+  const legL = getGroup('Hip_L');
+  const legR = getGroup('Hip_R');
+  const kneeL = getGroup('Knee_L');
+  const kneeR = getGroup('Knee_R');
+  const footL = getGroup('Foot_L');
+  const footR = getGroup('Foot_R');
+
+  const hiddenExpr = new THREE.Group();
+  hiddenExpr.visible = false;
+  head.add(hiddenExpr);
+  const dummyGeo = new THREE.BoxGeometry(0.001, 0.001, 0.001);
+  const dummyMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+  const browL = new THREE.Mesh(dummyGeo, dummyMat);
+  const browR = new THREE.Mesh(dummyGeo, dummyMat);
+  const mouthObj = new THREE.Mesh(dummyGeo, dummyMat);
+  hiddenExpr.add(browL, browR, mouthObj);
+
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: contactShadowTexture(),
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), shadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.008;
+  root.add(shadow);
+
+  return {
+    root,
+    body,
+    hips,
+    waist,
+    torso,
+    neck,
+    head,
+    armL,
+    armR,
+    elbowL,
+    elbowR,
+    handL,
+    handR,
+    legL,
+    legR,
+    kneeL,
+    kneeR,
+    footL,
+    footR,
+    browL,
+    browR,
+    mouthObj,
+    shadow,
+    cloth: {},
+    clothLagX: 0,
+    clothLagY: 0,
+    mats,
+    props: {},
+    def,
+    hop: 0,
+  };
 }
 
 /**
@@ -88,6 +204,11 @@ export async function preloadFaces(): Promise<void> {
  * joint hierarchy (hips -> waist -> torso -> neck -> head, arms/hands, legs/feet).
  */
 export function buildCharacter(def: CharacterDef): Rig {
+  const glbTemplate = glbModels.get(def.id);
+  if (glbTemplate) {
+    return buildGlbRig(def, glbTemplate);
+  }
+
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);

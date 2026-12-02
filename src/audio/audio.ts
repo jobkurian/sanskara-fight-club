@@ -91,9 +91,26 @@ export class AudioEngine {
   private step = 0;
   private nextTime = 0;
   private timer: number | null = null;
+  private readonly rawClips = new Map<string, Promise<ArrayBuffer | null>>();
+  private readonly decodedClips = new Map<string, AudioBuffer>();
+  private bossSource: AudioBufferSourceNode | null = null;
+  private bossLoading = false;
 
   constructor(settings: GameSettings) {
     this.settings = settings;
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      for (const [key, file] of [
+        ['brainwash', 'audio/brainwash.mp3'],
+        ['get-out', 'audio/get-out.mp3'],
+        ['kudos', 'audio/kudos.mp3'],
+        ['boss-bgm', 'audio/boss-bgm.mp3'],
+      ] as const) {
+        const p = fetch(`${import.meta.env.BASE_URL}${file}`)
+          .then((r) => (r.ok ? r.arrayBuffer() : null))
+          .catch(() => null);
+        this.rawClips.set(key, p);
+      }
+    }
   }
 
   get unlocked(): boolean {
@@ -143,6 +160,64 @@ export class AudioEngine {
     this.noiseBuf = buf;
 
     window.speechSynthesis?.getVoices();
+    void this.decodeAllClips();
+  }
+
+  private async getClip(key: string): Promise<AudioBuffer | null> {
+    const existing = this.decodedClips.get(key);
+    if (existing) return existing;
+    const ctx = this.ctx;
+    const rawPromise = this.rawClips.get(key);
+    if (!ctx || !rawPromise) return null;
+    try {
+      const raw = await rawPromise;
+      if (!raw) return null;
+      const buf = await ctx.decodeAudioData(raw.slice(0));
+      this.decodedClips.set(key, buf);
+      return buf;
+    } catch {
+      return null;
+    }
+  }
+
+  private async decodeAllClips(): Promise<void> {
+    await Promise.all(['brainwash', 'get-out', 'kudos', 'boss-bgm'].map((k) => this.getClip(k)));
+  }
+
+  private stopBossTrack(): void {
+    this.bossLoading = false;
+    if (this.bossSource) {
+      try {
+        this.bossSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.bossSource.disconnect();
+      this.bossSource = null;
+    }
+  }
+
+  private startBossTrack(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus || this.bossSource || this.bossLoading) return;
+    const cached = this.decodedClips.get('boss-bgm');
+    if (cached) {
+      const src = ctx.createBufferSource();
+      src.buffer = cached;
+      src.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.85;
+      src.connect(gain);
+      gain.connect(this.musicBus);
+      src.start();
+      this.bossSource = src;
+      return;
+    }
+    this.bossLoading = true;
+    void this.getClip('boss-bgm').then((buf) => {
+      this.bossLoading = false;
+      if (buf && this.track === 'boss') this.startBossTrack();
+    });
   }
 
   applySettings(s: GameSettings): void {
@@ -430,11 +505,36 @@ export class AudioEngine {
     osc.stop(t + dur + 0.02);
   }
 
-  say(_text: string, pitch: number, _rate: number): void {
+  say(text: string, pitch: number, _rate: number): void {
     this.unlock();
     const ctx = this.ctx;
     if (!ctx || this.settings.muted || this.settings.voice <= 0.02) return;
-    // Expressive arcade synth callout (replaces robotic browser TTS)
+
+    const lower = text.toLowerCase();
+    const clipKey = lower.includes('brainwash')
+      ? 'brainwash'
+      : lower.includes('get out')
+        ? 'get-out'
+        : lower.includes('kudos')
+          ? 'kudos'
+          : null;
+
+    if (clipKey) {
+      void this.getClip(clipKey).then((buf) => {
+        if (!buf || !this.ctx || !this.voiceBus || this.settings.muted || this.settings.voice <= 0.02) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const g = this.ctx.createGain();
+        g.gain.value = 1.15;
+        src.connect(g);
+        g.connect(this.voiceBus);
+        src.start();
+        this.duckMusic(Math.max(1.1, buf.duration + 0.15));
+      });
+      return;
+    }
+
+    // Expressive arcade synth callout fallback for other voice lines
     const t = ctx.currentTime + 0.005;
     const base = 220 * Math.max(0.5, Math.min(2, pitch));
     const dest = this.voiceBus ?? undefined;
@@ -464,6 +564,7 @@ export class AudioEngine {
     if (this.track === name) return;
     this.track = name;
     this.step = 0;
+    if (name !== 'boss') this.stopBossTrack();
     if (!this.ctx) {
       if (name !== 'none') this.pendingTrack = name;
       return;
@@ -474,6 +575,14 @@ export class AudioEngine {
         window.clearInterval(this.timer);
         this.timer = null;
       }
+      return;
+    }
+    if (name === 'boss') {
+      if (this.timer !== null) {
+        window.clearInterval(this.timer);
+        this.timer = null;
+      }
+      this.startBossTrack();
       return;
     }
     this.timer ??= window.setInterval(() => this.schedule(), 45);

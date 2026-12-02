@@ -204,14 +204,14 @@ export function buildCharacter(def: CharacterDef): Rig {
     const hip = new THREE.Group();
     hip.position.set(side * 0.095, -0.05, 0);
     hips.add(hip);
-    const thighRadius = isChuridar ? 0.084 : isSaree ? 0.086 : 0.092;
+    const thighRadius = isChuridar ? 0.089 : isSaree ? 0.086 : 0.092;
     const thigh = add(hip, new THREE.CapsuleGeometry(thighRadius, 0.31, 8, 16), legMat, 0, -0.19, 0);
     thigh.scale.z = 0.94;
 
     const knee = new THREE.Group();
     knee.position.y = -0.42;
     hip.add(knee);
-    const calfRadius = isChuridar ? 0.064 : 0.078;
+    const calfRadius = isChuridar ? 0.071 : 0.078;
     const calf = add(knee, new THREE.CapsuleGeometry(calfRadius, 0.31, 8, 16), legMat, 0, -0.19, 0);
     calf.scale.z = 0.92;
 
@@ -377,32 +377,59 @@ export function buildCharacter(def: CharacterDef): Rig {
     } else if (isChuridar) {
       // Sunitha (Blue) & Neethu (Pink) Churidars: tailored kurta bodice + slit flared skirt + dupatta
       const neckTrim = mk(def.id === 'sunitha' ? 0xd8e8ff : 0xf6c96b, 0.45, 0.25);
-      add(torso, box(0.09, 0.11, 0.02), neckTrim, 0, 0.48, 0.125);
-      add(torso, box(0.06, 0.06, 0.022), skin, 0, 0.545, 0.118);
+      if (def.id === 'valli') {
+        // Neethu: South Indian churidar kurta - mandarin collar, button placket, gold piping
+        const collar = add(torso, new THREE.CylinderGeometry(0.083, 0.095, 0.075, 18, 1, true), topMat, 0, 0.625, 0);
+        collar.scale.z = 0.92;
+        add(torso, new THREE.CylinderGeometry(0.085, 0.085, 0.012, 18, 1, true), neckTrim, 0, 0.664, 0).scale.z = 0.92;
+        add(torso, box(0.034, 0.3, 0.012), neckTrim, 0, 0.45, 0.127);
+        const buttonMat = mk(0xf7d98a, 0.28, 0.7);
+        for (let bi = 0; bi < 4; bi++) {
+          add(torso, sphere(0.011, 8, 6), buttonMat, 0, 0.56 - bi * 0.08, 0.135);
+        }
+      } else {
+        add(torso, box(0.09, 0.11, 0.02), neckTrim, 0, 0.48, 0.125);
+        add(torso, box(0.06, 0.06, 0.022), skin, 0, 0.545, 0.118);
+      }
 
       // Articulated split kurta skirt (overlaps waist cleanly with zero gap)
       const kurtaSkirt = new THREE.Group();
       kurtaSkirt.position.set(0, 0.09, 0);
       hips.add(kurtaSkirt);
-      const flareLen = def.id === 'valli' ? 0.44 : 0.36;
+      const flareLen = def.id === 'valli' ? 0.58 : 0.36;
+      const hemRadius = def.id === 'valli' ? 0.255 : 0.215;
       const frontPanel = add(
         kurtaSkirt,
-        new THREE.CylinderGeometry(0.17, 0.215, flareLen, 18, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+        new THREE.CylinderGeometry(0.172, hemRadius, flareLen, 20, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
         topMat,
         0,
         -flareLen * 0.5,
         0.01,
       );
-      frontPanel.scale.z = 0.76;
+      frontPanel.scale.z = 0.78;
       const backPanel = add(
         kurtaSkirt,
-        new THREE.CylinderGeometry(0.17, 0.215, flareLen, 18, 1, true, Math.PI * 0.62, Math.PI * 0.76),
+        new THREE.CylinderGeometry(0.172, hemRadius, flareLen, 20, 1, true, Math.PI * 0.62, Math.PI * 0.76),
         topMat,
         0,
         -flareLen * 0.5,
         -0.01,
       );
-      backPanel.scale.z = 0.76;
+      backPanel.scale.z = 0.78;
+      if (def.id === 'valli') {
+        // Gold border along the kurta hem; the side slits stay open for kicks
+        for (const [phi, zOff] of [[-Math.PI * 0.38, 0.01], [Math.PI * 0.62, -0.01]] as const) {
+          const band = add(
+            kurtaSkirt,
+            new THREE.CylinderGeometry(hemRadius + 0.002, hemRadius + 0.005, 0.04, 20, 1, true, phi, Math.PI * 0.76),
+            neckTrim,
+            0,
+            -flareLen + 0.019,
+            zOff,
+          );
+          band.scale.z = 0.78;
+        }
+      }
       cloth.kurtaSkirt = kurtaSkirt;
 
       if (def.id === 'sunitha') {
@@ -426,13 +453,18 @@ export function buildCharacter(def: CharacterDef): Rig {
         cloth.dupattaR = dupR;
       } else {
         // Neethu (Valli): distinct diagonal one-shoulder pink & gold dupatta + flowing back drape
-        const diagWrap = add(torso, box(0.12, 0.54, 0.025), clothMat, -0.02, 0.34, 0.118);
-        diagWrap.rotation.z = -0.52;
+        const sash = new THREE.Group();
+        sash.position.set(-0.055, 0.33, 0.118);
+        sash.rotation.z = -0.62;
+        torso.add(sash);
+        add(sash, box(0.16, 0.6, 0.022), clothMat, 0, 0, 0);
+        add(sash, box(0.166, 0.035, 0.024), neckTrim, 0, -0.275, 0.001);
+        add(sash, box(0.166, 0.035, 0.024), neckTrim, 0, 0.275, 0.001);
         const dupL = new THREE.Group();
         dupL.position.set(-0.16, 0.54, -0.05);
         torso.add(dupL);
-        add(dupL, box(0.14, 0.68, 0.02), clothMat, -0.01, -0.34, -0.05).rotation.x = 0.14;
-        add(dupL, box(0.145, 0.06, 0.024), neckTrim, -0.01, -0.66, -0.095);
+        add(dupL, box(0.2, 0.72, 0.02), clothMat, -0.01, -0.36, -0.05).rotation.x = 0.14;
+        add(dupL, box(0.206, 0.055, 0.024), neckTrim, -0.01, -0.71, -0.105);
         cloth.dupattaL = dupL;
       }
     } else {
@@ -502,11 +534,18 @@ export function buildCharacter(def: CharacterDef): Rig {
       fore.scale.z = 0.92;
       // Gold bangles on wrists
       add(elbow, new THREE.TorusGeometry(0.048, 0.008, 6, 16), accentMat, 0, -0.205, 0).rotation.x = Math.PI / 2;
+    } else if (def.id === 'valli') {
+      // Neethu: loose elbow-length kurta sleeve with gold piping, bare forearm
+      const cuffAccent = mk(0xf6c96b, 0.45, 0.25);
+      const lowerSleeve = add(elbow, new THREE.CapsuleGeometry(0.058, 0.1, 8, 12), sleeveMat, 0, -0.05, 0);
+      lowerSleeve.scale.z = 0.94;
+      add(elbow, new THREE.CylinderGeometry(0.06, 0.057, 0.028, 14), cuffAccent, 0, -0.118, 0);
+      const fore = add(elbow, new THREE.CapsuleGeometry(0.045, 0.15, 8, 12), skin, 0, -0.19, 0);
+      fore.scale.z = 0.92;
     } else {
-      // 3/4 churidar sleeves (Sunitha & Neethu) with embroidered cuff
+      // Sunitha: 3/4 churidar sleeve with embroidered cuff
       add(shoulder, new THREE.CylinderGeometry(0.065, 0.062, 0.05, 12), sleeveMat, 0, -0.255, 0);
-      const cuffAccent = mk(def.id === 'sunitha' ? 0xd8e8ff : 0xf6c96b, 0.45, 0.25);
-      add(elbow, new THREE.CylinderGeometry(0.062, 0.058, 0.055, 14), cuffAccent, 0, -0.02, 0);
+      add(elbow, new THREE.CylinderGeometry(0.062, 0.058, 0.055, 14), mk(0xd8e8ff, 0.45, 0.25), 0, -0.02, 0);
       const fore = add(elbow, new THREE.CapsuleGeometry(0.046, 0.175, 8, 12), skin, 0, -0.135, 0);
       fore.scale.z = 0.92;
     }
@@ -533,8 +572,8 @@ export function buildCharacter(def: CharacterDef): Rig {
   const neck = new THREE.Group();
   neck.position.y = 0.575;
   torso.add(neck);
-  const neckMesh = add(neck, new THREE.CylinderGeometry(0.084, 0.106, 0.135, 16), skin, 0, 0.065, 0);
-  neckMesh.scale.z = 0.92;
+  const neckMesh = add(neck, new THREE.CylinderGeometry(0.072, 0.094, 0.13, 16), skin, 0, 0.062, 0);
+  neckMesh.scale.z = 0.9;
 
   const head = new THREE.Group();
   head.position.y = 0.315;

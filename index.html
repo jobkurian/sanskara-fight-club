@@ -40,6 +40,24 @@
             <div class="ready hidden" id="p2ready">SUPER READY</div>
             <div id="comboRight" class="combo-box right hidden"><span class="combo-count">COMBO x2</span><span class="combo-hits">2 HITS!</span></div>
           </div>
+
+          <!-- ===== mobile touch controls ===== -->
+          <div id="touchControls" class="touch-controls" aria-label="Touch controls">
+            <div class="touch-pad">
+              <button type="button" class="touch-btn dir up" data-touch-action="jump" aria-label="Jump">▲</button>
+              <div class="touch-pad-row">
+                <button type="button" class="touch-btn dir" data-touch-action="left" aria-label="Move Left">◀</button>
+                <button type="button" class="touch-btn dir block" data-touch-action="block" aria-label="Block">BLK</button>
+                <button type="button" class="touch-btn dir" data-touch-action="right" aria-label="Move Right">▶</button>
+              </div>
+            </div>
+            <div class="touch-actions">
+              <button type="button" class="touch-btn act" data-touch-action="punch">PUNCH</button>
+              <button type="button" class="touch-btn act" data-touch-action="kick">KICK</button>
+              <button type="button" class="touch-btn act dodge" data-touch-action="dodge">DODGE</button>
+              <button type="button" class="touch-btn act super" data-touch-action="super">SUPER</button>
+            </div>
+          </div>
         </div>
 
         <div id="countdown" class="hidden"><div id="countdownMain">ROUND 1</div><div id="countdownSub"></div></div>

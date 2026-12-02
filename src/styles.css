@@ -735,6 +735,65 @@ kbd {
 .admin-btn.small-btn { padding: 6px 10px; }
 .admin-actions-cell { display: flex; gap: 6px; align-items: center; }
 .admin-back-link { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* ---------------- mobile touch controls ---------------- */
+.touch-controls {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  padding: 0 max(14px, env(safe-area-inset-left)) 0 max(14px, env(safe-area-inset-right));
+  justify-content: space-between;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 35;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch-pad, .touch-actions {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.touch-pad-row {
+  display: flex;
+  gap: 8px;
+}
+.touch-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 68px);
+  gap: 8px;
+}
+.touch-btn {
+  width: 58px;
+  height: 54px;
+  border-radius: 14px;
+  border: 3px solid var(--ink);
+  background: rgba(255, 246, 224, 0.82);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 4px 0 var(--ink);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-btn.act { width: 68px; height: 54px; }
+.touch-btn.super { background: rgba(255, 204, 51, 0.92); }
+.touch-btn.dodge { background: rgba(212, 238, 255, 0.88); }
+.touch-btn.block { background: rgba(255, 220, 190, 0.88); font-size: 11px; }
+.touch-btn.active, .touch-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+  background: var(--yellow);
+}
+
+@media (pointer: coarse), (hover: none) {
+  .touch-controls { display: flex; }
+}
 .admin-dash { display: flex; flex-direction: column; gap: 14px; }
 .admin-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .stat-box {
@@ -779,8 +838,14 @@ kbd {
   background: #000000;
   z-index: 999999;
   pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  will-change: opacity;
 }
-#privacyShield.hidden { display: none; }
+#privacyShield.hidden {
+  opacity: 0;
+  visibility: hidden;
+}
 #app, #game, #ui {
   -webkit-user-select: none;
   user-select: none;

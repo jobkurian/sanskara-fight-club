@@ -64,9 +64,11 @@ class Game {
   private time = 0;
   private menuActors: MenuActor[] = [];
   private settingsReturn: 'title' | 'pause' = 'title';
+  private privacyActive = false;
 
   constructor() {
     this.settings = loadSettings();
+    this.input.bindTouchControls();
 
     const canvas = document.getElementById('game') as HTMLCanvasElement;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -315,7 +317,11 @@ class Game {
     }
 
     this.camRig.update(dt);
-    this.renderer.render(this.scene, this.camRig.camera);
+    if (this.privacyActive) {
+      this.renderer.clear();
+    } else {
+      this.renderer.render(this.scene, this.camRig.camera);
+    }
     this.input.endFrame();
   }
 
@@ -701,6 +707,7 @@ class Game {
 
   private setupScreenshotShield(): void {
     const shield = document.getElementById('privacyShield');
+    const app = document.getElementById('app');
     if (!shield) return;
     let holdTimer: number | null = null;
 
@@ -709,12 +716,25 @@ class Game {
         window.clearTimeout(holdTimer);
         holdTimer = null;
       }
+      this.privacyActive = true;
+      // Immediately clear the WebGL framebuffer & hide UI in the same synchronous turn
+      this.renderer.setClearColor(0x000000, 1);
+      this.renderer.clear();
+      if (app) app.style.visibility = 'hidden';
+      shield.style.opacity = '1';
+      shield.style.visibility = 'visible';
       shield.classList.remove('hidden');
+
       if (ms > 0) {
         holdTimer = window.setTimeout(() => {
           holdTimer = null;
           if (document.hasFocus() && !document.hidden) {
+            this.privacyActive = false;
+            this.renderer.setClearColor(0x151010, 1);
             shield.classList.add('hidden');
+            shield.style.opacity = '';
+            shield.style.visibility = '';
+            if (app) app.style.visibility = '';
           }
         }, ms);
       }
@@ -724,16 +744,32 @@ class Game {
       if (holdTimer !== null) return;
       window.setTimeout(() => {
         if (document.hasFocus() && !document.hidden && holdTimer === null) {
+          this.privacyActive = false;
+          this.renderer.setClearColor(0x151010, 1);
           shield.classList.add('hidden');
+          shield.style.opacity = '';
+          shield.style.visibility = '';
+          if (app) app.style.visibility = '';
         }
       }, delay);
     };
 
-    const isScreenshotCombo = (e: KeyboardEvent): boolean => {
-      if (e.code === 'PrintScreen' || e.key === 'PrintScreen') return true;
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && ['KeyS', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
+    const isScreenshotTrigger = (e: KeyboardEvent): boolean => {
+      // Trigger immediately on Win/Meta key or PrintScreen BEFORE OS Snipping Tool freezes the screen
+      if (
+        e.metaKey ||
+        e.key === 'Meta' ||
+        e.key === 'OS' ||
+        e.code === 'MetaLeft' ||
+        e.code === 'MetaRight' ||
+        e.code === 'OSLeft' ||
+        e.code === 'OSRight' ||
+        e.code === 'PrintScreen' ||
+        e.key === 'PrintScreen'
+      ) {
         return true;
       }
+      if (e.ctrlKey && e.shiftKey) return true;
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyP') return true;
       return false;
     };
@@ -741,9 +777,11 @@ class Game {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (isScreenshotCombo(e)) {
-          e.preventDefault();
-          blackOut(2000);
+        if (isScreenshotTrigger(e)) {
+          if (e.code === 'PrintScreen' || e.key === 'PrintScreen' || (e.ctrlKey && e.code === 'KeyP')) {
+            e.preventDefault();
+          }
+          blackOut(2200);
         }
       },
       true,
@@ -751,9 +789,8 @@ class Game {
     window.addEventListener(
       'keyup',
       (e) => {
-        if (isScreenshotCombo(e)) {
-          e.preventDefault();
-          blackOut(2000);
+        if (isScreenshotTrigger(e)) {
+          blackOut(2200);
           try {
             void navigator.clipboard?.writeText('');
           } catch {

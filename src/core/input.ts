@@ -28,6 +28,7 @@ const GAME_KEYS = new Set([
 export class Input {
   private readonly down = new Set<string>();
   private readonly pressed = new Set<string>();
+  private readonly virtualDown = new Set<keyof InputState>();
 
   constructor() {
     window.addEventListener('keydown', (e) => {
@@ -41,6 +42,32 @@ export class Input {
     window.addEventListener('blur', () => {
       this.down.clear();
       this.pressed.clear();
+      this.virtualDown.clear();
+    });
+  }
+
+  bindTouchControls(root: ParentNode = document): void {
+    const buttons = root.querySelectorAll<HTMLElement>('[data-touch-action]');
+    buttons.forEach((btn) => {
+      const action = btn.dataset.touchAction as keyof InputState | undefined;
+      if (!action) return;
+
+      const setActive = (active: boolean, e: Event) => {
+        e.preventDefault();
+        if (active) {
+          this.virtualDown.add(action);
+          btn.classList.add('active');
+        } else {
+          this.virtualDown.delete(action);
+          btn.classList.remove('active');
+        }
+      };
+
+      btn.addEventListener('pointerdown', (e) => setActive(true, e));
+      btn.addEventListener('pointerup', (e) => setActive(false, e));
+      btn.addEventListener('pointercancel', (e) => setActive(false, e));
+      btn.addEventListener('pointerleave', (e) => setActive(false, e));
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
     });
   }
 
@@ -54,14 +81,14 @@ export class Input {
 
   playerInput(): InputState {
     return {
-      left: this.isDown('KeyA') || this.isDown('ArrowLeft'),
-      right: this.isDown('KeyD') || this.isDown('ArrowRight'),
-      jump: this.isDown('KeyW') || this.isDown('ArrowUp'),
-      block: this.isDown('KeyS') || this.isDown('ArrowDown'),
-      punch: this.isDown('KeyJ'),
-      kick: this.isDown('KeyK'),
-      super: this.isDown('KeyL'),
-      dodge: this.isDown('Space'),
+      left: this.isDown('KeyA') || this.isDown('ArrowLeft') || this.virtualDown.has('left'),
+      right: this.isDown('KeyD') || this.isDown('ArrowRight') || this.virtualDown.has('right'),
+      jump: this.isDown('KeyW') || this.isDown('ArrowUp') || this.virtualDown.has('jump'),
+      block: this.isDown('KeyS') || this.isDown('ArrowDown') || this.virtualDown.has('block'),
+      punch: this.isDown('KeyJ') || this.virtualDown.has('punch'),
+      kick: this.isDown('KeyK') || this.virtualDown.has('kick'),
+      super: this.isDown('KeyL') || this.virtualDown.has('super'),
+      dodge: this.isDown('Space') || this.virtualDown.has('dodge'),
     };
   }
 

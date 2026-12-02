@@ -201,7 +201,15 @@ class Game {
         restart: () => {
           this.carryHp = 0;
           this.paused = false;
-          this.startRound();
+          if (this.mpRole === 'host') {
+            this.lobby?.send({ type: 'start', p1: this.mpP1, p2: this.mpP2 });
+            this.startMultiplayerMatch(this.mpP1, this.mpP2);
+          } else if (this.mpRole === 'guest') {
+            this.lobby?.send({ type: 'rematch' });
+            this.ui.show(null);
+          } else {
+            this.startRound();
+          }
         },
         quit: () => this.toTitle(),
         nextFight: () => {
@@ -210,7 +218,14 @@ class Game {
         },
         retryFight: () => {
           this.carryHp = 0;
-          this.startRound();
+          if (this.mpRole === 'host') {
+            this.lobby?.send({ type: 'start', p1: this.mpP1, p2: this.mpP2 });
+            this.startMultiplayerMatch(this.mpP1, this.mpP2);
+          } else if (this.mpRole === 'guest') {
+            this.lobby?.send({ type: 'rematch' });
+          } else {
+            this.startRound();
+          }
         },
         playAgain: () => this.toTitle(),
         toggleMute: () => this.toggleMute(),
@@ -239,6 +254,12 @@ class Game {
     this.cinematics.abort();
     this.state = 'title';
     this.paused = false;
+    this.mpRole = null;
+    this.mpHasPeer = false;
+    this.mpGuestReady = false;
+    this.mpTargetSnap = null;
+    this.lobby?.close();
+    this.lobby = null;
     this.ui.showHUD(false);
     this.ui.show('title');
     this.ui.hideCountdown();
@@ -451,20 +472,29 @@ class Game {
       const pInput = this.input.playerInput();
       const serialized = `${pInput.left ? 1 : 0}${pInput.right ? 1 : 0}${pInput.jump ? 1 : 0}${pInput.block ? 1 : 0}${pInput.punch ? 1 : 0}${pInput.kick ? 1 : 0}${pInput.super ? 1 : 0}${pInput.dodge ? 1 : 0}`;
       this.mpInputTimer += dt;
-      if (serialized !== this.mpLastSentInput || this.mpInputTimer >= 0.05) {
+      if (serialized !== this.mpLastSentInput || this.mpInputTimer >= 0.03) {
         this.mpInputTimer = 0;
         this.mpLastSentInput = serialized;
         this.lobby?.send({ type: 'input', input: pInput });
       }
-      if (this.mpTargetSnap && match.phase === 'fight') {
-        const blend = Math.min(1, dt * 18);
-        for (let i = 0; i < 2; i++) {
-          const f = match.fighters[i];
-          const s = this.mpTargetSnap.fighters[i];
-          const predX = s.x + s.vx * Math.min(dt, 0.05);
-          const predY = Math.max(0, s.y + s.vy * Math.min(dt, 0.05));
-          f.x = Math.abs(predX - f.x) > 1.8 ? predX : f.x + (predX - f.x) * blend;
-          f.y = Math.abs(predY - f.y) > 1.2 ? predY : f.y + (predY - f.y) * blend;
+      if (match.phase === 'fight') {
+        // Local responsive prediction for P2 (guest) horizontal movement & animation clock
+        const moveDir = (pInput.right ? 1 : 0) - (pInput.left ? 1 : 0);
+        if (moveDir !== 0 && (f1.state === 'idle' || f1.state === 'walk' || f1.state === 'run')) {
+          f1.x = Math.max(-4.5, Math.min(4.5, f1.x + moveDir * f1.def.speed * dt * 0.65));
+        }
+        f0.t += dt;
+        f1.t += dt;
+        if (this.mpTargetSnap) {
+          const blend = Math.min(1, dt * 30);
+          for (let i = 0; i < 2; i++) {
+            const f = match.fighters[i];
+            const s = this.mpTargetSnap.fighters[i];
+            const predX = s.x + s.vx * Math.min(dt, 0.03);
+            const predY = Math.max(0, s.y + s.vy * Math.min(dt, 0.03));
+            f.x = Math.abs(predX - f.x) > 0.9 ? predX : f.x + (predX - f.x) * blend;
+            f.y = Math.abs(predY - f.y) > 0.8 ? predY : f.y + (predY - f.y) * blend;
+          }
         }
       }
       this.syncRigs(dt);
@@ -497,7 +527,7 @@ class Game {
     match.update(dt, playerInput, p2Input);
     if (this.mpRole === 'host') {
       this.mpSyncTimer += dt;
-      if (this.mpSyncTimer >= 0.033) {
+      if (this.mpSyncTimer >= 0.016) {
         this.mpSyncTimer = 0;
         this.lobby?.send({ type: 'state', snapshot: this.buildSnapshot(match) });
       }
@@ -692,6 +722,13 @@ class Game {
   private onMatchEnd(): void {
     const match = this.match as Match;
     const won = match.winner === 0;
+    if (this.mpRole !== null) {
+      this.audio.music(won ? 'victory' : 'none');
+      if (won) this.audio.sfx('win');
+      this.state = 'result';
+      this.ui.showResult(won, won ? `${match.fighters[0].def.name} wins the 1v1!` : `${match.fighters[1].def.name} wins the 1v1!`, true);
+      return;
+    }
     const opponentId = this.campaign[this.roundIndex] ?? 'swami';
 
     if (won) {
@@ -886,7 +923,12 @@ class Game {
         this.mpGuestReady = msg.ready;
         renderLobby();
       } else if (msg.type === 'start') {
+        this.mpP1 = msg.p1;
+        this.mpP2 = msg.p2;
         this.startMultiplayerMatch(msg.p1, msg.p2);
+      } else if (msg.type === 'rematch' && this.mpRole === 'host') {
+        this.lobby?.send({ type: 'start', p1: this.mpP1, p2: this.mpP2 });
+        this.startMultiplayerMatch(this.mpP1, this.mpP2);
       } else if (msg.type === 'input' && this.mpRole === 'host') {
         this.mpGuestInput = msg.input;
         if (msg.input.jump) this.mpGuestLatched.jump = true;
@@ -1003,7 +1045,7 @@ class Game {
     this.arena.setBossMode(false);
     this.ui.show(null);
     this.ui.showHUD(true);
-    this.ui.prepareFight(this.match);
+    this.ui.prepareFight(this.match, true);
     this.ui.hideCountdown();
     this.audio.music('fight');
     this.syncRigs(0);
@@ -1052,6 +1094,7 @@ class Game {
 
   private applySnapshot(snap: MatchSnapshot): void {
     if (!this.match) return;
+    const prevPhase = this.match.phase;
     this.mpTargetSnap = snap;
     this.match.time = snap.time;
     this.match.phase = snap.phase;
@@ -1062,8 +1105,10 @@ class Game {
     for (let i = 0; i < 2; i++) {
       const f = this.match.fighters[i];
       const s = snap.fighters[i];
-      if (Math.abs(s.x - f.x) > 1.8) f.x = s.x;
-      if (Math.abs(s.y - f.y) > 1.2) f.y = s.y;
+      const prevState = f.state;
+      const prevHp = f.hp;
+      if (Math.abs(s.x - f.x) > 1.2) f.x = s.x;
+      if (Math.abs(s.y - f.y) > 0.9) f.y = s.y;
       f.vx = s.vx;
       f.vy = s.vy;
       f.facing = s.facing;
@@ -1071,9 +1116,23 @@ class Game {
       f.maxHp = s.maxHp;
       f.kazhap = s.kazhap;
       f.state = s.state;
+      if (prevState !== s.state) f.t = 0;
+      if (s.hp < prevHp) this.audio.sfx('punch');
       f.flash = s.flash;
       f.comboCount = s.comboCount;
       f.comboTimer = s.comboTimer;
+    }
+    if (prevPhase !== 'over' && snap.phase === 'over') {
+      const guestWon = snap.winner === 1;
+      this.audio.sfx('ko');
+      this.audio.music(guestWon ? 'victory' : 'none');
+      if (guestWon) this.audio.sfx('win');
+      this.state = 'result';
+      this.ui.showResult(
+        guestWon,
+        guestWon ? `${this.match.fighters[1].def.name} wins the 1v1!` : `${this.match.fighters[0].def.name} wins the 1v1!`,
+        true,
+      );
     }
   }
 

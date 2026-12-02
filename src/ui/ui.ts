@@ -68,6 +68,7 @@ export class UI {
   private lastCombo = [0, 0];
   private readonly p1name = el('p1name');
   private readonly p2name = el('p2name');
+  private readonly p2tag = el('p2tag');
   private readonly p1portrait = el<HTMLImageElement>('p1portrait');
   private readonly p2portrait = el<HTMLImageElement>('p2portrait');
   private readonly timerEl = el('timer');
@@ -225,10 +226,11 @@ export class UI {
     if (!visible) this.hideCountdown();
   }
 
-  prepareFight(match: Match): void {
+  prepareFight(match: Match, isMultiplayer = false): void {
     const [a, b] = match.fighters;
     this.p1name.textContent = a.def.name;
     this.p2name.textContent = b.def.name;
+    this.p2tag.textContent = isMultiplayer ? 'P2' : 'CPU';
     this.p1portrait.src = `${import.meta.env.BASE_URL}portraits/${a.def.id}-card.webp?v=2`;
     this.p2portrait.src = `${import.meta.env.BASE_URL}portraits/${b.def.id}-card.webp?v=2`;
     this.p1ready.textContent = `${a.def.power.name} READY \u00b7 L`;

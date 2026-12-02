@@ -229,8 +229,8 @@ export function dealDamage(
   heavy: boolean,
   isSuper = false,
 ): boolean {
-  if (def.state === 'ko' || def.state === 'knockdown' || def.state === 'getup') return false;
-  if (def.invuln > 0) {
+  if (def.state === 'ko' || (!isSuper && (def.state === 'knockdown' || def.state === 'getup'))) return false;
+  if (def.invuln > 0 && !isSuper) {
     if (def.state === 'dodge') {
       def.counterWindow = 0.65;
     }
@@ -732,9 +732,12 @@ export class Match implements CombatContext {
     if (att.superDone) return false;
     att.superDone = true;
     // During cinematic ultimates, the attacker closes in or strikes across the arena
-    const inRange = Math.abs(def.x - att.x) <= p.range + 1.5;
+    const inRange = Math.abs(def.x - att.x) <= Math.max(p.range + 2.5, 6.5);
     if (inRange) {
-      // Bypass dodge invuln if it was already expired, or respect active dodge
+      if (def.state === 'knockdown' || def.state === 'getup') {
+        def.state = 'hit';
+      }
+      def.invuln = 0;
       dealDamage(att, def, p.damage, p.knockback, this, true, true);
       if (p.stun > 0 && def.state !== 'ko') {
         def.state = 'stunned';

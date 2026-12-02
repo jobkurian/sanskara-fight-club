@@ -120,6 +120,7 @@ export class UI {
     this.click('btnPlay', () => this.actions.play());
     this.click('btnHow', () => this.actions.openHowto());
     this.click('btnSettings', () => this.actions.openSettings('title'));
+    this.click('btnHudMenu', () => this.actions.openSettings('pause'));
     this.click('btnMute', () => this.actions.toggleMute());
     this.click('btnSelectBack', () => this.actions.backFromSelect());
     this.click('btnSelectGo', () => this.actions.startCampaign());

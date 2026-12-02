@@ -179,6 +179,7 @@ class Game {
         },
         openSettings: (from) => {
           this.settingsReturn = from;
+          if (from === 'pause' && this.state === 'fight') this.paused = true;
           this.audio.sfx('ui');
           this.ui.show('settings');
         },
@@ -222,6 +223,8 @@ class Game {
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('keydown', (e) => this.onKey(e));
     window.addEventListener('pointerdown', () => this.audio.unlock());
+    document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
     this.setupLobby();
     this.setupDebug();

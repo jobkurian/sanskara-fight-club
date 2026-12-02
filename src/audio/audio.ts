@@ -93,8 +93,8 @@ export class AudioEngine {
   private timer: number | null = null;
   private readonly rawClips = new Map<string, Promise<ArrayBuffer | null>>();
   private readonly decodedClips = new Map<string, AudioBuffer>();
-  private bossSource: AudioBufferSourceNode | null = null;
-  private bossLoading = false;
+  private audioTrackSource: AudioBufferSourceNode | null = null;
+  private audioTrackLoading: TrackName | null = null;
 
   constructor(settings: GameSettings) {
     this.settings = settings;
@@ -104,6 +104,7 @@ export class AudioEngine {
         ['get-out', 'audio/get-out.mp3'],
         ['kudos', 'audio/kudos.mp3'],
         ['boss-bgm', 'audio/boss-bgm.mp3'],
+        ['fight-bgm', 'audio/fight-bgm.wav'],
       ] as const) {
         const p = fetch(`${import.meta.env.BASE_URL}${file}`)
           .then((r) => (r.ok ? r.arrayBuffer() : null))
@@ -181,42 +182,42 @@ export class AudioEngine {
   }
 
   private async decodeAllClips(): Promise<void> {
-    await Promise.all(['brainwash', 'get-out', 'kudos', 'boss-bgm'].map((k) => this.getClip(k)));
+    await Promise.all(['brainwash', 'get-out', 'kudos', 'boss-bgm', 'fight-bgm'].map((k) => this.getClip(k)));
   }
 
-  private stopBossTrack(): void {
-    this.bossLoading = false;
-    if (this.bossSource) {
+  private stopAudioTrack(): void {
+    this.audioTrackLoading = null;
+    if (this.audioTrackSource) {
       try {
-        this.bossSource.stop();
+        this.audioTrackSource.stop();
       } catch {
         // already stopped
       }
-      this.bossSource.disconnect();
-      this.bossSource = null;
+      this.audioTrackSource.disconnect();
+      this.audioTrackSource = null;
     }
   }
 
-  private startBossTrack(): void {
+  private startAudioTrack(track: 'boss' | 'fight', clipKey: 'boss-bgm' | 'fight-bgm', gainLevel: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.musicBus || this.bossSource || this.bossLoading) return;
-    const cached = this.decodedClips.get('boss-bgm');
+    if (!ctx || !this.musicBus || this.audioTrackSource || this.audioTrackLoading === track) return;
+    const cached = this.decodedClips.get(clipKey);
     if (cached) {
       const src = ctx.createBufferSource();
       src.buffer = cached;
       src.loop = true;
       const gain = ctx.createGain();
-      gain.gain.value = 0.85;
+      gain.gain.value = gainLevel;
       src.connect(gain);
       gain.connect(this.musicBus);
       src.start();
-      this.bossSource = src;
+      this.audioTrackSource = src;
       return;
     }
-    this.bossLoading = true;
-    void this.getClip('boss-bgm').then((buf) => {
-      this.bossLoading = false;
-      if (buf && this.track === 'boss') this.startBossTrack();
+    this.audioTrackLoading = track;
+    void this.getClip(clipKey).then((buf) => {
+      if (this.audioTrackLoading === track) this.audioTrackLoading = null;
+      if (buf && this.track === track) this.startAudioTrack(track, clipKey, gainLevel);
     });
   }
 
@@ -564,7 +565,7 @@ export class AudioEngine {
     if (this.track === name) return;
     this.track = name;
     this.step = 0;
-    if (name !== 'boss') this.stopBossTrack();
+    this.stopAudioTrack();
     if (!this.ctx) {
       if (name !== 'none') this.pendingTrack = name;
       return;
@@ -577,12 +578,12 @@ export class AudioEngine {
       }
       return;
     }
-    if (name === 'boss') {
+    if (name === 'boss' || name === 'fight') {
       if (this.timer !== null) {
         window.clearInterval(this.timer);
         this.timer = null;
       }
-      this.startBossTrack();
+      this.startAudioTrack(name, name === 'boss' ? 'boss-bgm' : 'fight-bgm', name === 'boss' ? 0.85 : 0.72);
       return;
     }
     this.timer ??= window.setInterval(() => this.schedule(), 45);

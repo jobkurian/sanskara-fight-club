@@ -113,6 +113,7 @@
             <p class="tag">A classroom. A boxing ring. Zero professional behaviour.</p>
             <div class="menu">
               <button id="btnPlay" class="big-btn">PLAY CAMPAIGN</button>
+              <button id="btnLobby" class="btn">1v1 ONLINE LOBBY</button>
               <div class="menu-row">
                 <button id="btnHow" class="btn">HOW TO PLAY</button>
                 <button id="btnSettings" class="btn">SETTINGS</button>
@@ -120,6 +121,71 @@
               </div>
             </div>
             <div class="hint">Press <b>ENTER</b> to fight &middot; keyboard only, no click-to-focus</div>
+          </div>
+        </section>
+
+        <!-- ===== 1v1 online lobby ===== -->
+        <section id="lobby" class="screen hidden">
+          <div class="panel lobby-panel">
+            <h2>1v1 ONLINE LOBBY</h2>
+
+            <div id="lobbyChoice" class="lobby-choice">
+              <button type="button" id="btnLobbyCreate" class="big-btn">CREATE LOBBY</button>
+              <div class="lobby-or">OR JOIN WITH CODE</div>
+              <form id="lobbyJoinForm" class="lobby-join-form" autocomplete="off">
+                <input
+                  id="lobbyCodeInput"
+                  class="gate-input lobby-code-input"
+                  type="text"
+                  maxlength="10"
+                  placeholder="ENTER CODE"
+                  spellcheck="false"
+                  required
+                />
+                <button type="submit" class="btn">JOIN LOBBY</button>
+              </form>
+              <p id="lobbyError" class="gate-error" role="alert"></p>
+              <button type="button" id="btnLobbyBack" class="btn">BACK</button>
+            </div>
+
+            <div id="lobbyRoom" class="lobby-room hidden">
+              <div class="lobby-code-bar">
+                <span>LOBBY CODE:</span>
+                <strong id="lobbyCodeDisplay" class="lobby-code-badge">------</strong>
+                <button type="button" id="btnLobbyCopy" class="btn small">COPY</button>
+              </div>
+
+              <div class="lobby-players">
+                <div class="lobby-player-box">
+                  <div class="lobby-role">PLAYER 1 (HOST)</div>
+                  <div id="lobbyP1Status" class="lobby-status">Connected</div>
+                  <div id="lobbyP1Fighter" class="lobby-fighter">ROY ANNAN</div>
+                </div>
+                <div class="lobby-vs">VS</div>
+                <div class="lobby-player-box">
+                  <div class="lobby-role">PLAYER 2 (GUEST)</div>
+                  <div id="lobbyP2Status" class="lobby-status">Waiting for P2...</div>
+                  <div id="lobbyP2Fighter" class="lobby-fighter">---</div>
+                </div>
+              </div>
+
+              <div class="lobby-pick-row">
+                <span>YOUR FIGHTER:</span>
+                <div id="lobbyFighterBtns" class="lobby-fighter-btns">
+                  <button type="button" class="btn small" data-mp-fighter="roy">ROY</button>
+                  <button type="button" class="btn small" data-mp-fighter="rajan">RAJAN</button>
+                  <button type="button" class="btn small" data-mp-fighter="sunitha">SUNITHA</button>
+                  <button type="button" class="btn small" data-mp-fighter="valli">VALLI</button>
+                </div>
+              </div>
+
+              <div class="lobby-actions">
+                <button type="button" id="btnLobbyReady" class="btn hidden">READY</button>
+                <button type="button" id="btnLobbyStart" class="big-btn hidden" disabled>START 1v1</button>
+                <button type="button" id="btnLobbyLeave" class="btn">LEAVE LOBBY</button>
+              </div>
+              <p id="lobbyRoomMsg" class="note"></p>
+            </div>
           </div>
         </section>
 

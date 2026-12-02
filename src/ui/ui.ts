@@ -5,6 +5,7 @@ import type { GameSettings } from '../core/settings';
 
 export type ScreenName =
   | 'title'
+  | 'lobby'
   | 'select'
   | 'howto'
   | 'settings'
@@ -93,6 +94,7 @@ export class UI {
 
     this.screens = {
       title: el('title'),
+      lobby: el('lobby'),
       select: el('select'),
       howto: el('howto'),
       settings: el('settings'),

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { CameraRig } from './scene/cameraRig';
 import { createArena, type Arena } from './scene/arena';
-import { buildCharacter, disposeRig, animateRig, preloadFaces, type Rig } from './characters/characterFactory';
+import { buildCharacter, disposeRig, animateRig, preloadFaces, rigFromScene, type Rig } from './characters/characterFactory';
 import { createArena as _unused } from './scene/arena';
 import { CHARACTERS, getCharacter } from './game/roster';
 import { Match, createFighter, type Fighter } from './game/fight';
 import { aiInput, createBrain, type AIBrain } from './game/ai';
 import { buildCampaign } from './game/campaign';
-import type { FighterId } from './game/types';
+import type { CharacterDef, FighterId, InputState } from './game/types';
 import { Input } from './core/input';
+import { LobbyClient, type LobbyMessage, type MatchSnapshot } from './core/multiplayer';
 import { requireAccessToken } from './core/auth';
 import type { DevLaunchMode } from './core/admin';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
@@ -16,11 +17,52 @@ import { AudioEngine } from './audio/audio';
 import { FX } from './fx/fx';
 import { UI } from './ui/ui';
 import { CinematicDirector } from './scene/cinematics';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import './styles.css';
 
 void _unused;
 
-type GameState = 'title' | 'select' | 'fight' | 'result' | 'ending';
+type GameState = 'title' | 'lobby' | 'select' | 'fight' | 'result' | 'ending';
+
+/** Fighters authored as .glb assets instead of being generated in code. */
+const MODEL_FILES: Partial<Record<FighterId, string>> = { roy: 'models/roy-annan.glb' };
+const modelPrototypes = new Map<FighterId, THREE.Object3D>();
+
+async function preloadModels(): Promise<void> {
+  const loader = new GLTFLoader();
+  await Promise.all(
+    (Object.entries(MODEL_FILES) as Array<[FighterId, string]>).map(async ([id, file]) => {
+      try {
+        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}${file}`);
+        modelPrototypes.set(id, gltf.scene);
+      } catch (err) {
+        console.warn(`[models] ${file} failed to load; ${id} falls back to the code-built model`, err);
+      }
+    }),
+  );
+}
+
+/** Instantiates a fighter rig from its loaded .glb, falling back to the code builder. */
+function createRig(def: CharacterDef): Rig {
+  const proto = modelPrototypes.get(def.id);
+  if (!proto) return buildCharacter(def);
+  const instance = proto.clone(true);
+  instance.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    // Each fighter owns its geometry & materials so hit flashes and disposal stay per-instance.
+    mesh.geometry = mesh.geometry.clone();
+    const material = mesh.material as THREE.Material | THREE.Material[];
+    mesh.material = Array.isArray(material) ? material.map((m) => m.clone()) : material.clone();
+  });
+  const root = instance.getObjectByName('CharacterRoot');
+  const rig = root ? rigFromScene(root, def) : null;
+  if (!rig) {
+    console.warn(`[models] ${def.id}.glb is missing rig nodes; using the code-built model`);
+    return buildCharacter(def);
+  }
+  return rig;
+}
 
 interface MenuActor {
   rig: Rig;
@@ -64,6 +106,24 @@ class Game {
   private time = 0;
   private menuActors: MenuActor[] = [];
   private settingsReturn: 'title' | 'pause' = 'title';
+
+  private lobby: LobbyClient | null = null;
+  private mpRole: 'host' | 'guest' | null = null;
+  private mpGuestInput: InputState = {
+    left: false,
+    right: false,
+    jump: false,
+    block: false,
+    punch: false,
+    kick: false,
+    super: false,
+    dodge: false,
+  };
+  private mpSyncTimer = 0;
+  private mpP1: FighterId = 'roy';
+  private mpP2: FighterId = 'rajan';
+  private mpGuestReady = false;
+  private mpHasPeer = false;
   private privacyActive = false;
 
   constructor() {
@@ -147,6 +207,7 @@ class Game {
     window.addEventListener('keydown', (e) => this.onKey(e));
     window.addEventListener('pointerdown', () => this.audio.unlock());
 
+    this.setupLobby();
     this.setupDebug();
     this.setupScreenshotShield();
     this.toTitle();
@@ -212,7 +273,7 @@ class Game {
     this.match = match;
     this.brain = createBrain();
     this.clearRigs();
-    this.rigs = [buildCharacter(playerDef), buildCharacter(oppDef)];
+    this.rigs = [createRig(playerDef), createRig(oppDef)];
     for (const rig of this.rigs) this.scene.add(rig.root);
 
     this.state = 'fight';
@@ -269,7 +330,7 @@ class Game {
     this.clearMenuScene();
     for (const entry of entries) {
       const def = getCharacter(entry.id);
-      const rig = buildCharacter(def);
+      const rig = createRig(def);
       const fighter = createFighter(def, entry.facing === 1 ? 0 : 1);
       fighter.facing = entry.facing;
       fighter.x = entry.x;
@@ -361,9 +422,29 @@ class Game {
       return;
     }
 
+    if (this.mpRole === 'guest') {
+      this.lobby?.send({ type: 'input', input: this.input.playerInput() });
+      this.syncRigs(dt);
+      this.ui.updateHUD(match);
+      const midX = (f0.x + f1.x) / 2;
+      const spread = Math.abs(f0.x - f1.x);
+      this.camRig.fightView(midX, spread, Math.max(f0.y, f1.y), 0);
+      return;
+    }
+
     const playerInput = this.input.playerInput();
-    const cpuInput = aiInput(f1, f0, dt, this.brain, Math.random, match.round);
-    match.update(dt, playerInput, cpuInput);
+    const p2Input =
+      this.mpRole === 'host'
+        ? this.mpGuestInput
+        : aiInput(f1, f0, dt, this.brain, Math.random, match.round);
+    match.update(dt, playerInput, p2Input);
+    if (this.mpRole === 'host') {
+      this.mpSyncTimer += dt;
+      if (this.mpSyncTimer >= 0.033) {
+        this.mpSyncTimer = 0;
+        this.lobby?.send({ type: 'state', snapshot: this.buildSnapshot(match) });
+      }
+    }
     this.handleEvents(match.drain());
     if (this.cinematics.active && this.rigs) {
       this.ui.updateHUD(match);
@@ -629,6 +710,281 @@ class Game {
     }
   }
 
+  private setupLobby(): void {
+    const btnLobby = document.getElementById('btnLobby');
+    const lobbyChoice = document.getElementById('lobbyChoice');
+    const lobbyRoom = document.getElementById('lobbyRoom');
+    const btnCreate = document.getElementById('btnLobbyCreate') as HTMLButtonElement | null;
+    const joinForm = document.getElementById('lobbyJoinForm') as HTMLFormElement | null;
+    const codeInput = document.getElementById('lobbyCodeInput') as HTMLInputElement | null;
+    const lobbyError = document.getElementById('lobbyError');
+    const btnBack = document.getElementById('btnLobbyBack');
+    const codeDisplay = document.getElementById('lobbyCodeDisplay');
+    const btnCopy = document.getElementById('btnLobbyCopy');
+    const p1Status = document.getElementById('lobbyP1Status');
+    const p2Status = document.getElementById('lobbyP2Status');
+    const p1Fighter = document.getElementById('lobbyP1Fighter');
+    const p2Fighter = document.getElementById('lobbyP2Fighter');
+    const btnReady = document.getElementById('btnLobbyReady') as HTMLButtonElement | null;
+    const btnStart = document.getElementById('btnLobbyStart') as HTMLButtonElement | null;
+    const btnLeave = document.getElementById('btnLobbyLeave');
+    const roomMsg = document.getElementById('lobbyRoomMsg');
+    const fighterBtns = document.querySelectorAll<HTMLButtonElement>('[data-mp-fighter]');
+
+    const renderLobby = () => {
+      if (codeDisplay) codeDisplay.textContent = this.lobby?.code || '------';
+      if (p1Fighter) p1Fighter.textContent = getCharacter(this.mpP1).name;
+      if (p2Fighter) p2Fighter.textContent = this.mpHasPeer || this.mpRole === 'guest' ? getCharacter(this.mpP2).name : '---';
+      if (p1Status) p1Status.textContent = 'Connected';
+      if (p2Status) {
+        if (!this.mpHasPeer && this.mpRole === 'host') p2Status.textContent = 'Waiting for P2...';
+        else p2Status.textContent = this.mpGuestReady ? 'READY' : 'Connected';
+      }
+      if (btnStart) {
+        btnStart.classList.toggle('hidden', this.mpRole !== 'host');
+        btnStart.disabled = !this.mpHasPeer;
+      }
+      if (btnReady) {
+        btnReady.classList.toggle('hidden', this.mpRole !== 'guest');
+        btnReady.textContent = this.mpGuestReady ? 'READY ✓' : 'READY';
+      }
+      const myPick = this.mpRole === 'host' ? this.mpP1 : this.mpP2;
+      fighterBtns.forEach((b) => b.classList.toggle('selected', b.dataset.mpFighter === myPick));
+    };
+
+    const enterRoom = () => {
+      lobbyChoice?.classList.add('hidden');
+      lobbyRoom?.classList.remove('hidden');
+      if (roomMsg) roomMsg.textContent = '';
+      renderLobby();
+    };
+
+    const leaveRoom = () => {
+      this.lobby?.close();
+      this.lobby = null;
+      this.mpRole = null;
+      this.mpHasPeer = false;
+      this.mpGuestReady = false;
+      lobbyRoom?.classList.add('hidden');
+      lobbyChoice?.classList.remove('hidden');
+      if (lobbyError) lobbyError.textContent = '';
+    };
+
+    const onMsg = (msg: LobbyMessage) => {
+      if (msg.type === 'joined') {
+        this.mpRole = msg.role;
+        this.mpHasPeer = msg.hasPeer;
+        renderLobby();
+      } else if (msg.type === 'peer_joined') {
+        this.mpHasPeer = true;
+        if (this.mpRole === 'host') {
+          this.lobby?.send({ type: 'select', fighterId: this.mpP1 });
+        } else {
+          this.lobby?.send({ type: 'select', fighterId: this.mpP2 });
+        }
+        renderLobby();
+      } else if (msg.type === 'peer_left') {
+        this.mpHasPeer = false;
+        this.mpGuestReady = false;
+        if (roomMsg) roomMsg.textContent = 'Other player disconnected.';
+        renderLobby();
+      } else if (msg.type === 'select') {
+        if (this.mpRole === 'host') this.mpP2 = msg.fighterId;
+        else this.mpP1 = msg.fighterId;
+        renderLobby();
+      } else if (msg.type === 'ready') {
+        this.mpGuestReady = msg.ready;
+        renderLobby();
+      } else if (msg.type === 'start') {
+        this.startMultiplayerMatch(msg.p1, msg.p2);
+      } else if (msg.type === 'input' && this.mpRole === 'host') {
+        this.mpGuestInput = msg.input;
+      } else if (msg.type === 'state' && this.mpRole === 'guest') {
+        this.applySnapshot(msg.snapshot);
+      }
+    };
+
+    btnLobby?.addEventListener('click', () => {
+      this.state = 'lobby';
+      this.audio.unlock();
+      this.audio.sfx('ui');
+      this.ui.show('lobby');
+    });
+
+    btnBack?.addEventListener('click', () => {
+      leaveRoom();
+      this.openTitle();
+    });
+
+    btnLeave?.addEventListener('click', () => {
+      leaveRoom();
+    });
+
+    btnCopy?.addEventListener('click', async () => {
+      if (!this.lobby?.code) return;
+      await navigator.clipboard.writeText(this.lobby.code).catch(() => {});
+      if (btnCopy) {
+        btnCopy.textContent = 'COPIED';
+        setTimeout(() => {
+          btnCopy.textContent = 'COPY';
+        }, 1200);
+      }
+    });
+
+    btnCreate?.addEventListener('click', async () => {
+      if (lobbyError) lobbyError.textContent = '';
+      btnCreate.disabled = true;
+      try {
+        this.lobby = new LobbyClient(onMsg);
+        await this.lobby.createLobby();
+        this.mpP1 = 'roy';
+        this.mpP2 = 'rajan';
+        enterRoom();
+      } catch (err) {
+        if (lobbyError) lobbyError.textContent = err instanceof Error ? err.message : 'Failed to create lobby.';
+      } finally {
+        btnCreate.disabled = false;
+      }
+    });
+
+    joinForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!codeInput) return;
+      if (lobbyError) lobbyError.textContent = '';
+      try {
+        this.lobby = new LobbyClient(onMsg);
+        await this.lobby.joinLobby(codeInput.value);
+        this.mpP2 = 'rajan';
+        enterRoom();
+      } catch (err) {
+        this.lobby = null;
+        if (lobbyError) lobbyError.textContent = err instanceof Error ? err.message : 'Failed to join lobby.';
+      }
+    });
+
+    fighterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.mpFighter as FighterId | undefined;
+        if (!id) return;
+        if (this.mpRole === 'host') this.mpP1 = id;
+        else this.mpP2 = id;
+        this.lobby?.send({ type: 'select', fighterId: id });
+        renderLobby();
+      });
+    });
+
+    btnReady?.addEventListener('click', () => {
+      this.mpGuestReady = !this.mpGuestReady;
+      this.lobby?.send({ type: 'ready', ready: this.mpGuestReady });
+      renderLobby();
+    });
+
+    btnStart?.addEventListener('click', () => {
+      if (this.mpRole !== 'host' || !this.mpHasPeer) return;
+      this.lobby?.send({ type: 'start', p1: this.mpP1, p2: this.mpP2 });
+      this.startMultiplayerMatch(this.mpP1, this.mpP2);
+    });
+  }
+
+  private startMultiplayerMatch(p1: FighterId, p2: FighterId): void {
+    this.audio.unlock();
+    this.cinematics.abort();
+    this.clearMenuScene();
+    this.clearRigs();
+    this.fx.clear();
+
+    const d1 = getCharacter(p1);
+    const d2 = getCharacter(p2);
+    this.match = new Match(d1, d2, { round: 1, rounds: 1, boss: false });
+    this.rigs = [buildCharacter(d1, this.scene), buildCharacter(d2, this.scene)];
+    this.state = 'fight';
+    this.paused = false;
+    this.introActive = false;
+    this.arena.setBossMode(false);
+    this.ui.show(null);
+    this.ui.showHUD(true);
+    this.ui.prepareFight(this.match);
+    this.ui.hideCountdown();
+    this.audio.music('fight');
+    this.syncRigs(0);
+  }
+
+  private buildSnapshot(match: Match): MatchSnapshot {
+    return {
+      time: match.time,
+      phase: match.phase,
+      winner: match.winner,
+      reason: match.reason,
+      hitstop: match.hitstop,
+      koTime: match.koTime,
+      fighters: [
+        {
+          x: match.fighters[0].x,
+          y: match.fighters[0].y,
+          vx: match.fighters[0].vx,
+          vy: match.fighters[0].vy,
+          facing: match.fighters[0].facing,
+          hp: match.fighters[0].hp,
+          maxHp: match.fighters[0].maxHp,
+          kazhap: match.fighters[0].kazhap,
+          state: match.fighters[0].state,
+          stateTime: match.fighters[0].stateTime,
+          flash: match.fighters[0].flash,
+          comboCount: match.fighters[0].comboCount,
+          comboTimer: match.fighters[0].comboTimer,
+          blocking: match.fighters[0].blocking,
+          dodging: match.fighters[0].dodging,
+        },
+        {
+          x: match.fighters[1].x,
+          y: match.fighters[1].y,
+          vx: match.fighters[1].vx,
+          vy: match.fighters[1].vy,
+          facing: match.fighters[1].facing,
+          hp: match.fighters[1].hp,
+          maxHp: match.fighters[1].maxHp,
+          kazhap: match.fighters[1].kazhap,
+          state: match.fighters[1].state,
+          stateTime: match.fighters[1].stateTime,
+          flash: match.fighters[1].flash,
+          comboCount: match.fighters[1].comboCount,
+          comboTimer: match.fighters[1].comboTimer,
+          blocking: match.fighters[1].blocking,
+          dodging: match.fighters[1].dodging,
+        },
+      ],
+    };
+  }
+
+  private applySnapshot(snap: MatchSnapshot): void {
+    if (!this.match) return;
+    this.match.time = snap.time;
+    this.match.phase = snap.phase;
+    this.match.winner = snap.winner;
+    this.match.reason = snap.reason;
+    this.match.hitstop = snap.hitstop;
+    this.match.koTime = snap.koTime;
+    for (let i = 0; i < 2; i++) {
+      const f = this.match.fighters[i];
+      const s = snap.fighters[i];
+      f.x = s.x;
+      f.y = s.y;
+      f.vx = s.vx;
+      f.vy = s.vy;
+      f.facing = s.facing;
+      f.hp = s.hp;
+      f.maxHp = s.maxHp;
+      f.kazhap = s.kazhap;
+      f.state = s.state;
+      f.stateTime = s.stateTime;
+      f.flash = s.flash;
+      f.comboCount = s.comboCount;
+      f.comboTimer = s.comboTimer;
+      f.blocking = s.blocking;
+      f.dodging = s.dodging;
+    }
+  }
+
   // -------------------------------------------------------------- debug
   private setupDebug(): void {
     const enabled = new URLSearchParams(window.location.search).has('debug');
@@ -820,6 +1176,7 @@ console.log(`SANSKARA FIGHT CLUB loaded: ${fighterNames}`);
 
 requireAccessToken().then(async (devMode) => {
   await preloadFaces();
+  await preloadModels();
   const game = new Game();
   window.addEventListener('sfc:dev-launch', (e) => {
     const mode = (e as CustomEvent<DevLaunchMode>).detail;

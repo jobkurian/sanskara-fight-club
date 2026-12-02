@@ -7,6 +7,8 @@ export type SfxName =
   | 'kick'
   | 'block'
   | 'jump'
+  | 'step'
+  | 'land'
   | 'whoosh'
   | 'impact'
   | 'ko'

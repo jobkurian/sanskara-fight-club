@@ -1173,6 +1173,16 @@ class Game {
       }
     });
 
+    const settingsTitle = document.querySelector('#settings h2');
+    let settingsTapCount = 0;
+    settingsTitle?.addEventListener('click', () => {
+      settingsTapCount++;
+      if (settingsTapCount >= 10) {
+        settingsTapCount = 0;
+        enableDebug();
+      }
+    });
+
     const panel = document.getElementById('debug') as HTMLElement;
     panel.querySelectorAll<HTMLButtonElement>('button').forEach((button) => {
       button.addEventListener('click', () => {
@@ -1191,6 +1201,8 @@ class Game {
           this.carryHp = 0;
           this.clearMenuScene();
           this.startRound();
+        } else if (act === 'swami') {
+          this.launchDevMode('swami');
         } else if (act === 'ending') {
           this.debugEnding();
         }

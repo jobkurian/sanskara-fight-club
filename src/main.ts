@@ -24,8 +24,8 @@ void _unused;
 
 type GameState = 'title' | 'lobby' | 'select' | 'fight' | 'result' | 'ending';
 
-/** Fighters authored as .glb assets instead of being generated in code (loaded in characterFactory.ts). */
-const MODEL_FILES: Partial<Record<FighterId, string>> = {};
+/** Fighters authored as .glb assets instead of being generated in code. */
+const MODEL_FILES: Partial<Record<FighterId, string>> = { roy: 'models/roy-annan.glb' };
 const modelPrototypes = new Map<FighterId, THREE.Object3D>();
 
 async function preloadModels(): Promise<void> {
@@ -917,7 +917,7 @@ class Game {
     const d1 = getCharacter(p1);
     const d2 = getCharacter(p2);
     this.match = new Match(d1, d2, { round: 1, rounds: 1, boss: false });
-    this.rigs = [createRig(d1), createRig(d2)];
+    this.rigs = [buildCharacter(d1), buildCharacter(d2)];
     this.scene.add(this.rigs[0].root, this.rigs[1].root);
     this.state = 'fight';
     this.paused = false;

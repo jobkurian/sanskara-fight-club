@@ -3,13 +3,13 @@ import type { CharacterDef } from '../game/types';
 import type { Fighter } from '../game/fight';
 import { CHARACTERS } from '../game/roster';
 import {
-  beigeCottonTexture,
   churidarTexture,
   contactShadowTexture,
   fabricBumpTexture,
   sareeTexture,
   suitWoolTexture,
   tieTexture,
+  whiteCottonTexture,
 } from '../scene/textures';
 
 export interface ClothParts {
@@ -122,10 +122,9 @@ export function buildCharacter(def: CharacterDef): Rig {
   let clothMat: THREE.MeshStandardMaterial;
 
   if (def.id === 'roy') {
-    const beigeTex = beigeCottonTexture();
-    topMat = mk(0xffffff, 0.78, 0.02, { map: beigeTex, bumpMap: bump, bumpScale: 0.012 });
+    topMat = mk(0xffffff, 0.72, 0.02, { map: whiteCottonTexture(), bumpMap: bump, bumpScale: 0.01 });
     sleeveMat = topMat;
-    legMat = mk(0xeedfc4, 0.82, 0.02, { map: beigeTex, bumpMap: bump, bumpScale: 0.012 });
+    legMat = mk(0x9d9da2, 0.88, 0.02, { bumpMap: bump, bumpScale: 0.02 });
     clothMat = topMat;
   } else if (def.id === 'rajan') {
     // Betsy: Silk teal & antique gold saree + maroon contrast blouse
@@ -229,8 +228,28 @@ export function buildCharacter(def: CharacterDef): Rig {
     foot.position.y = -0.42;
     knee.add(foot);
 
-    if (isFormalMale) {
-      // Formal leather Oxford shoes (Roy Paul brown / King Swami black)
+    if (def.id === 'roy') {
+      // Roy Paul: black low-top sneakers with thick white sole, white side stripe & toe bumper
+      add(foot, new THREE.CylinderGeometry(0.05, 0.055, 0.06, 14), shoeMat, 0, 0.01, 0.004);
+      const upper = add(foot, new THREE.CapsuleGeometry(0.057, 0.15, 8, 14), shoeMat, 0, -0.014, 0.074);
+      upper.rotation.x = Math.PI / 2;
+      upper.scale.set(1.05, 1, 0.76);
+      // White laces across the instep
+      for (let li = 0; li < 3; li++) {
+        add(foot, box(0.062, 0.007, 0.013), mk(0xf4f3ee, 0.68), 0, 0.028 - li * 0.007, 0.045 + li * 0.031);
+      }
+      // White side stripe on the outer and inner panels
+      for (const sx of [-1, 1]) {
+        const stripe = add(foot, box(0.006, 0.042, 0.14), white, sx * 0.058, -0.012, 0.062);
+        stripe.rotation.x = -0.14;
+      }
+      // White rubber toe bumper
+      add(foot, sphere(0.05, 12, 10), white, 0, -0.03, 0.145).scale.set(1.05, 0.52, 0.62);
+      // Thick white midsole over a dark outsole edge
+      add(foot, box(0.118, 0.03, 0.275), white, 0, -0.05, 0.068);
+      add(foot, box(0.114, 0.012, 0.268), mk(0x2a2a2c, 0.6), 0, -0.066, 0.068);
+    } else if (isFormalMale) {
+      // Formal leather Oxford shoes (King Swami black)
       add(foot, new THREE.CylinderGeometry(0.052, 0.052, 0.04, 12), shoeMat, 0, 0.005, 0.005);
       const shoeBody = add(foot, new THREE.CapsuleGeometry(0.056, 0.16, 8, 14), shoeMat, 0, -0.02, 0.075);
       shoeBody.rotation.x = Math.PI / 2;
@@ -342,38 +361,26 @@ export function buildCharacter(def: CharacterDef): Rig {
     }
 
     if (def.id === 'roy') {
-      // Roy Paul: Beige formal shirt tucked smoothly with crisp collar, buttons & chest pocket
-      add(torso, box(0.082, 0.065, 0.024), skin, 0, 0.545, 0.116);
-      add(torso, box(0.046, 0.44, 0.016), mk(0xd4c3a4, 0.75), 0, 0.27, 0.128);
-      for (let i = 0; i < 4; i++) {
-        add(torso, sphere(0.013, 8, 6), mk(0x9a825c, 0.45), 0, 0.12 + i * 0.105, 0.138);
+      // Roy Paul (scan reference): crisp white shirt, open collar, rolled sleeves, untucked hem
+      add(torso, box(0.082, 0.062, 0.024), skin, 0, 0.545, 0.116);
+      // Button placket + white shirt buttons
+      add(torso, box(0.04, 0.46, 0.014), mk(0xf1efe8, 0.74), 0, 0.28, 0.129);
+      const buttonMat = mk(0xeae7de, 0.5);
+      for (let i = 0; i < 5; i++) {
+        add(torso, sphere(0.0095, 8, 6), buttonMat, 0, 0.46 - i * 0.085, 0.139);
       }
-      add(torso, box(0.088, 0.082, 0.014), mk(0xd6c6a8, 0.78), 0.11, 0.34, 0.126);
+      // Open pointed collar wings lifting off the chest
       for (const sx of [-1, 1]) {
-        const collar = add(torso, box(0.076, 0.06, 0.022), topMat, sx * 0.05, 0.562, 0.118);
-        collar.rotation.z = sx * 0.36;
-        collar.rotation.y = sx * 0.2;
+        const collar = add(torso, box(0.072, 0.055, 0.02), topMat, sx * 0.053, 0.563, 0.12);
+        collar.rotation.z = sx * 0.42;
+        collar.rotation.y = sx * 0.24;
       }
-
-      // Roy Paul's Premium Leather Belt + Detailed Brass/Gold Frame Buckle (attached to hips!)
-      const beltLeather = mk(0x4b2814, 0.42, 0.12);
-      const beltStrap = add(hips, new THREE.CylinderGeometry(0.184, 0.184, 0.062, 24), beltLeather, 0, 0.075, 0);
-      beltStrap.scale.z = 0.74;
-      // Belt loops
-      for (const lx of [-0.14, -0.06, 0.06, 0.14]) {
-        add(hips, box(0.018, 0.068, 0.016), beltLeather, lx, 0.075, 0.132);
-      }
-      // Detailed multi-piece brass buckle
-      const buckleMat = mk(0xe5b942, 0.2, 0.88);
-      const buckleFrame = new THREE.Group();
-      buckleFrame.position.set(0, 0.075, 0.142);
-      hips.add(buckleFrame);
-      add(buckleFrame, box(0.076, 0.012, 0.018), buckleMat, 0, 0.026, 0);
-      add(buckleFrame, box(0.076, 0.012, 0.018), buckleMat, 0, -0.026, 0);
-      add(buckleFrame, box(0.012, 0.062, 0.018), buckleMat, -0.032, 0, 0);
-      add(buckleFrame, box(0.012, 0.062, 0.018), buckleMat, 0.032, 0, 0);
-      add(buckleFrame, box(0.038, 0.009, 0.022), buckleMat, -0.012, 0, 0.002); // buckle tongue
-      add(buckleFrame, box(0.018, 0.064, 0.022), beltLeather, -0.048, 0, -0.002); // keeper loop
+      // Soft untucked shirt hem resting over the trouser waistband
+      const hem = add(hips, new THREE.CylinderGeometry(0.196, 0.19, 0.13, 22), topMat, 0, 0.05, 0);
+      hem.scale.z = 0.76;
+      // Relaxed mid-section from the reference turnaround
+      const belly = add(torso, sphere(0.135, 20, 14), topMat, 0, 0.1, 0.045);
+      belly.scale.set(1.02, 0.92, 0.62);
     } else if (isChuridar) {
       // Sunitha (Blue) & Neethu (Pink) Churidars: tailored kurta bodice + slit flared skirt + dupatta
       const neckTrim = mk(def.id === 'sunitha' ? 0xd8e8ff : 0xf6c96b, 0.45, 0.25);
@@ -519,12 +526,19 @@ export function buildCharacter(def: CharacterDef): Rig {
     elbow.position.y = -0.3;
     shoulder.add(elbow);
 
-    if (def.id === 'roy' || def.id === 'swami') {
-      // Full-length tailored sleeves (Roy beige formal shirt / Swami suit jacket)
+    if (def.id === 'roy') {
+      // Roy Paul (scan reference): shirt sleeves rolled up just below the elbow, bare forearms
+      const rolled = add(elbow, new THREE.CylinderGeometry(0.066, 0.062, 0.085, 16), sleeveMat, 0, -0.045, 0);
+      rolled.scale.z = 0.96;
+      // Thick fabric fold of the rolled-up cuff
+      add(elbow, new THREE.TorusGeometry(0.062, 0.013, 8, 18), sleeveMat, 0, -0.086, 0).rotation.x = Math.PI / 2;
+      const fore = add(elbow, new THREE.CapsuleGeometry(0.045, 0.19, 8, 12), skin, 0, -0.14, 0);
+      fore.scale.z = 0.93;
+    } else if (def.id === 'swami') {
+      // King Swami: full-length tailored suit sleeve with crisp cuff
       const fore = add(elbow, new THREE.CapsuleGeometry(0.054, 0.19, 8, 12), sleeveMat, 0, -0.115, 0);
       fore.scale.z = 0.94;
-      const cuffMat = def.id === 'swami' ? mk(0xf6f6f4, 0.65) : sleeveMat;
-      add(elbow, new THREE.CylinderGeometry(0.052, 0.05, 0.045, 14), cuffMat, 0, -0.218, 0);
+      add(elbow, new THREE.CylinderGeometry(0.052, 0.05, 0.045, 14), mk(0xf6f6f4, 0.65), 0, -0.218, 0);
     } else if (isSaree) {
       // Short saree blouse sleeve with gold zari arm border + skin forearm
       add(shoulder, new THREE.CylinderGeometry(0.062, 0.064, 0.04, 14), accentMat, 0, -0.18, 0);
@@ -565,8 +579,15 @@ export function buildCharacter(def: CharacterDef): Rig {
   const armL = makeArm(-1);
   const armR = makeArm(1);
 
-  // Subtle metallic wristwatch on left wrist
-  add(armL.elbow, new THREE.CylinderGeometry(0.05, 0.05, 0.03, 14), mk(0x9ca2a8, 0.3, 0.8), 0, -0.205, 0);
+  if (def.id === 'roy') {
+    // Roy Paul: black-strap wristwatch with a steel dial on the left wrist (as in the scan)
+    add(armL.elbow, new THREE.CylinderGeometry(0.049, 0.049, 0.028, 16), mk(0x141416, 0.5, 0.2), 0, -0.212, 0);
+    const dial = add(armL.elbow, new THREE.CylinderGeometry(0.026, 0.026, 0.014, 16), mk(0x9aa0a6, 0.25, 0.9), 0, -0.212, 0.042);
+    dial.rotation.x = Math.PI / 2;
+  } else {
+    // Subtle metallic wristwatch on left wrist
+    add(armL.elbow, new THREE.CylinderGeometry(0.05, 0.05, 0.03, 14), mk(0x9ca2a8, 0.3, 0.8), 0, -0.205, 0);
+  }
 
   // ------------------------------------------------------------ neck + head + facial controls
   const neck = new THREE.Group();

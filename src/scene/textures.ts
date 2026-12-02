@@ -411,6 +411,27 @@ export function beigeCottonTexture(): THREE.CanvasTexture {
   });
 }
 
+/** Crisp white cotton shirting with a fine weave for Roy Paul's shirt. */
+export function whiteCottonTexture(): THREE.CanvasTexture {
+  return cached('whiteCotton', () => {
+    const t = canvasTexture(256, 256, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#fdfcf9');
+      g.addColorStop(0.5, '#f4f2ec');
+      g.addColorStop(1, '#e9e6de');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.32)';
+      for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+      ctx.fillStyle = 'rgba(120,115,105,0.05)';
+      for (let x = 0; x < w; x += 5) ctx.fillRect(x, 0, 1, h);
+    });
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    return t;
+  });
+}
+
 /** Rich silk saree texture with zari gold border and temple motif for Betsy. */
 export function sareeTexture(mainHex = '#0f6a73', borderHex = '#e6b84c', accentHex = '#9c1d4c'): THREE.CanvasTexture {
   return cached(`saree:${mainHex}:${borderHex}`, () => {

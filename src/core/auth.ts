@@ -106,6 +106,18 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
     return null;
   }
 
+  try {
+    const statusRes = await fetch(`${API_BASE}/status`);
+    const statusData = (await statusRes.json().catch(() => ({}))) as { enabled?: boolean };
+    if (statusRes.ok && statusData.enabled === false) {
+      gate.classList.add('hidden');
+      title.classList.remove('hidden');
+      return consumeDevLaunch();
+    }
+  } catch {
+    // If offline, fall through to normal local check
+  }
+
   const storedHash = getStoredTokenHash();
   if (storedHash) {
     const active = await isTokenStillActive(storedHash);

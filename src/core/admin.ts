@@ -6,6 +6,11 @@ interface TokenItem {
   token?: string;
   usedAt?: string;
   name?: string;
+  ip?: string;
+  city?: string;
+  country?: string;
+  lat?: string;
+  lon?: string;
 }
 
 export type DevLaunchMode = 'swami' | 'boss';
@@ -34,9 +39,11 @@ export function setupAdminPanel(
   const btnCopyAll = document.getElementById('btnAdminCopyAll') as HTMLButtonElement | null;
   const btnDevSwami = document.getElementById('btnDevSwami') as HTMLButtonElement | null;
   const btnDevBoss = document.getElementById('btnDevBoss') as HTMLButtonElement | null;
+  const btnToggleGate = document.getElementById('btnToggleGate') as HTMLButtonElement | null;
   const tableBody = document.getElementById('adminTableBody');
 
   let adminToken = '';
+  let gateEnabled = true;
 
   async function adminPost<T>(path: string, body: Record<string, unknown> = {}): Promise<T> {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -56,7 +63,13 @@ export function setupAdminPanel(
 
   async function refreshList(): Promise<void> {
     if (!tableBody) return;
-    const data = await adminPost<{ items: TokenItem[] }>('/admin/list');
+    const data = await adminPost<{ enabled?: boolean; items: TokenItem[] }>('/admin/list');
+    gateEnabled = data.enabled !== false;
+    if (btnToggleGate) {
+      btnToggleGate.textContent = gateEnabled ? 'ENABLED' : 'DISABLED';
+      btnToggleGate.classList.toggle('primary', gateEnabled);
+      btnToggleGate.classList.toggle('danger', !gateEnabled);
+    }
     const items = data.items ?? [];
 
     let unused = 0;
@@ -85,6 +98,24 @@ export function setupAdminPanel(
 
       const tdName = document.createElement('td');
       tdName.textContent = item.name ? item.name : '—';
+
+      const tdIp = document.createElement('td');
+      tdIp.className = 'mono';
+      tdIp.textContent = item.ip ? item.ip : '—';
+
+      const tdLoc = document.createElement('td');
+      if (item.lat && item.lon) {
+        const label = [item.city, item.country].filter(Boolean).join(', ') || `${item.lat}, ${item.lon}`;
+        const link = document.createElement('a');
+        link.href = `https://www.google.com/maps?q=${encodeURIComponent(`${item.lat},${item.lon}`)}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'admin-map-link';
+        link.textContent = `📍 ${label}`;
+        tdLoc.appendChild(link);
+      } else {
+        tdLoc.textContent = '—';
+      }
 
       const tdStatus = document.createElement('td');
       const badge = document.createElement('span');
@@ -137,7 +168,7 @@ export function setupAdminPanel(
         tdAction.textContent = '—';
       }
 
-      tr.append(tdToken, tdName, tdStatus, tdAction);
+      tr.append(tdToken, tdName, tdIp, tdLoc, tdStatus, tdAction);
       tableBody.appendChild(tr);
     }
   }
@@ -213,6 +244,17 @@ export function setupAdminPanel(
 
   btnDevSwami?.addEventListener('click', () => triggerDev('swami'));
   btnDevBoss?.addEventListener('click', () => triggerDev('boss'));
+  btnToggleGate?.addEventListener('click', async () => {
+    if (!adminToken || !btnToggleGate) return;
+    btnToggleGate.disabled = true;
+    try {
+      const next = !gateEnabled;
+      await adminPost('/admin/config', { enabled: next });
+      await refreshList();
+    } finally {
+      btnToggleGate.disabled = false;
+    }
+  });
 
   if (window.location.hash === '#admin' || new URLSearchParams(window.location.search).has('admin')) {
     open();

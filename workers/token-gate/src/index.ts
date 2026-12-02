@@ -7,7 +7,14 @@ interface TokenRecord {
   token?: string;
   usedAt?: string;
   name?: string;
+  ip?: string;
+  city?: string;
+  country?: string;
+  lat?: string;
+  lon?: string;
 }
+
+const CONFIG_GATE_KEY = '__config:token_gate_enabled';
 
 const ALLOWED_ORIGINS = new Set([
   'https://jobkurian.github.io',
@@ -85,11 +92,17 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
 
+    const url = new URL(request.url);
+
+    if (request.method === 'GET' && url.pathname === '/status') {
+      const raw = await env.SANSKARA_TOKENS_KV.get(CONFIG_GATE_KEY);
+      const enabled = raw !== 'false';
+      return json({ ok: true, enabled }, 200, request);
+    }
+
     if (request.method !== 'POST') {
       return json({ ok: false, error: 'Method not allowed' }, 405, request);
     }
-
-    const url = new URL(request.url);
 
     if (url.pathname === '/verify') {
       let token = '';
@@ -114,10 +127,16 @@ export default {
       }
 
       if (record?.status === 'unused') {
+        const cf = (request as Request & { cf?: Record<string, unknown> }).cf ?? {};
         const updated: TokenRecord = {
           status: 'used',
           token: record.token ?? token,
           usedAt: new Date().toISOString(),
+          ip: request.headers.get('CF-Connecting-IP') ?? undefined,
+          city: typeof cf.city === 'string' ? cf.city : undefined,
+          country: typeof cf.country === 'string' ? cf.country : undefined,
+          lat: typeof cf.latitude === 'string' || typeof cf.latitude === 'number' ? String(cf.latitude) : undefined,
+          lon: typeof cf.longitude === 'string' || typeof cf.longitude === 'number' ? String(cf.longitude) : undefined,
         };
         await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(updated));
         return json({ ok: true, type: 'one-time', hash }, 200, request);
@@ -173,24 +192,51 @@ export default {
       return json({ ok: true }, 200, request);
     }
 
+    if (url.pathname === '/admin/config') {
+      if (!(await isAdmin(request, env))) {
+        return json({ ok: false, error: 'Unauthorized' }, 401, request);
+      }
+      try {
+        const body = (await request.json()) as { enabled?: unknown };
+        if (typeof body.enabled !== 'boolean') {
+          return json({ ok: false, error: 'Missing enabled boolean' }, 400, request);
+        }
+        await env.SANSKARA_TOKENS_KV.put(CONFIG_GATE_KEY, body.enabled ? 'true' : 'false');
+        return json({ ok: true, enabled: body.enabled }, 200, request);
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+    }
+
     if (url.pathname === '/admin/list') {
       if (!(await isAdmin(request, env))) {
         return json({ ok: false, error: 'Unauthorized' }, 401, request);
       }
+      const gateRaw = await env.SANSKARA_TOKENS_KV.get(CONFIG_GATE_KEY);
+      const enabled = gateRaw !== 'false';
       const listed = await env.SANSKARA_TOKENS_KV.list({ limit: 1000 });
-      const items = await Promise.all(
-        listed.keys.map(async (k) => {
-          const rec = parseRecord(await env.SANSKARA_TOKENS_KV.get(k.name));
-          return {
-            hash: k.name,
-            status: rec?.status ?? 'unknown',
-            token: rec?.token,
-            usedAt: rec?.usedAt,
-            name: rec?.name,
-          };
-        }),
+      const items = (
+        await Promise.all(
+          listed.keys
+            .filter((k) => !k.name.startsWith('__config:'))
+            .map(async (k) => {
+              const rec = parseRecord(await env.SANSKARA_TOKENS_KV.get(k.name));
+              return {
+                hash: k.name,
+                status: rec?.status ?? 'unknown',
+                token: rec?.token,
+                usedAt: rec?.usedAt,
+                name: rec?.name,
+                ip: rec?.ip,
+                city: rec?.city,
+                country: rec?.country,
+                lat: rec?.lat,
+                lon: rec?.lon,
+              };
+            }),
+        )
       );
-      return json({ ok: true, items }, 200, request);
+      return json({ ok: true, enabled, items }, 200, request);
     }
 
     if (url.pathname === '/admin/generate') {

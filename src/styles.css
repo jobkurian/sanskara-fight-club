@@ -755,6 +755,8 @@ kbd {
 .admin-btn.small-btn { padding: 6px 10px; }
 .admin-actions-cell { display: flex; gap: 6px; align-items: center; }
 .admin-back-link { text-decoration: none; display: inline-flex; align-items: center; }
+.admin-map-link { color: var(--yellow); text-decoration: none; font-weight: 600; font-size: 12px; }
+.admin-map-link:hover { text-decoration: underline; }
 
 /* ---------------- mobile touch controls ---------------- */
 .touch-controls {

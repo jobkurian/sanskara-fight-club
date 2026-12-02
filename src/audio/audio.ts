@@ -103,6 +103,10 @@ export class AudioEngine {
         ['brainwash', 'audio/brainwash.mp3'],
         ['get-out', 'audio/get-out.mp3'],
         ['kudos', 'audio/kudos.mp3'],
+        ['adipoli', 'audio/adipoli.mp3'],
+        ['thirich-verum', 'audio/thirich-verum.mp3'],
+        ['short-circuit', 'audio/short-circuit.wav'],
+        ['theorem', 'audio/theorem.wav'],
         ['boss-bgm', 'audio/boss-bgm.mp3'],
         ['fight-bgm', 'audio/fight-bgm.wav'],
       ] as const) {
@@ -182,7 +186,11 @@ export class AudioEngine {
   }
 
   private async decodeAllClips(): Promise<void> {
-    await Promise.all(['brainwash', 'get-out', 'kudos', 'boss-bgm', 'fight-bgm'].map((k) => this.getClip(k)));
+    await Promise.all(
+      ['brainwash', 'get-out', 'kudos', 'adipoli', 'thirich-verum', 'short-circuit', 'theorem', 'boss-bgm', 'fight-bgm'].map((k) =>
+        this.getClip(k),
+      ),
+    );
   }
 
   private stopAudioTrack(): void {
@@ -518,7 +526,15 @@ export class AudioEngine {
         ? 'get-out'
         : lower.includes('kudos')
           ? 'kudos'
-          : null;
+          : lower.includes('adipoli')
+            ? 'adipoli'
+            : lower.includes('thirich')
+              ? 'thirich-verum'
+              : lower.includes('short circuit')
+                ? 'short-circuit'
+                : lower.includes('theorem')
+                  ? 'theorem'
+                  : null;
 
     if (clipKey) {
       void this.getClip(clipKey).then((buf) => {

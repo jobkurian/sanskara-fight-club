@@ -409,7 +409,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   const key = new THREE.DirectionalLight(0xfff1d6, 2.4);
   key.position.set(6.5, 10.5, 7.5);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.left = -9;
   key.shadow.camera.right = 9;
   key.shadow.camera.top = 8;

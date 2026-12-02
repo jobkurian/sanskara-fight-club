@@ -142,8 +142,13 @@ class Game {
     this.input.bindTouchControls();
 
     const canvas = document.getElementById('game') as HTMLCanvasElement;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: !isCoarse,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarse ? 1 : 1.25));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;

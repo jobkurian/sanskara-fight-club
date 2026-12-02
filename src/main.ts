@@ -146,6 +146,7 @@ class Game {
     window.addEventListener('pointerdown', () => this.audio.unlock());
 
     this.setupDebug();
+    this.setupScreenshotShield();
     this.toTitle();
     this.timer.connect(document);
     this.renderer.setAnimationLoop(() => this.loop());
@@ -696,6 +697,80 @@ class Game {
     match.winner = 0;
     match.phase = 'over';
     this.beginEnding();
+  }
+
+  private setupScreenshotShield(): void {
+    const shield = document.getElementById('privacyShield');
+    if (!shield) return;
+    let holdTimer: number | null = null;
+
+    const blackOut = (ms = 0): void => {
+      if (holdTimer !== null) {
+        window.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      shield.classList.remove('hidden');
+      if (ms > 0) {
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null;
+          if (document.hasFocus() && !document.hidden) {
+            shield.classList.add('hidden');
+          }
+        }, ms);
+      }
+    };
+
+    const restore = (delay = 250): void => {
+      if (holdTimer !== null) return;
+      window.setTimeout(() => {
+        if (document.hasFocus() && !document.hidden && holdTimer === null) {
+          shield.classList.add('hidden');
+        }
+      }, delay);
+    };
+
+    const isScreenshotCombo = (e: KeyboardEvent): boolean => {
+      if (e.code === 'PrintScreen' || e.key === 'PrintScreen') return true;
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && ['KeyS', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
+        return true;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyP') return true;
+      return false;
+    };
+
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (isScreenshotCombo(e)) {
+          e.preventDefault();
+          blackOut(2000);
+        }
+      },
+      true,
+    );
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (isScreenshotCombo(e)) {
+          e.preventDefault();
+          blackOut(2000);
+          try {
+            void navigator.clipboard?.writeText('');
+          } catch {
+            /* clipboard write optional */
+          }
+        }
+      },
+      true,
+    );
+
+    window.addEventListener('blur', () => blackOut(0));
+    window.addEventListener('focus', () => restore(280));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) blackOut(0);
+      else restore(280);
+    });
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 }
 

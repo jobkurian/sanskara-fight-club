@@ -2,21 +2,53 @@ import * as THREE from 'three';
 import type { CharacterDef } from '../game/types';
 import type { Fighter } from '../game/fight';
 import { CHARACTERS } from '../game/roster';
+import {
+  beigeCottonTexture,
+  churidarTexture,
+  contactShadowTexture,
+  fabricBumpTexture,
+  sareeTexture,
+  suitWoolTexture,
+  tieTexture,
+} from '../scene/textures';
+
+export interface ClothParts {
+  pleats?: THREE.Group;
+  pallu?: THREE.Group;
+  dupattaL?: THREE.Group;
+  dupattaR?: THREE.Group;
+  kurtaSkirt?: THREE.Group;
+  tie?: THREE.Group;
+  hairTail?: THREE.Group;
+}
 
 export interface Rig {
   root: THREE.Group;
   body: THREE.Group;
   hips: THREE.Group;
+  waist: THREE.Group;
   torso: THREE.Group;
+  neck: THREE.Group;
   head: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
   elbowL: THREE.Group;
   elbowR: THREE.Group;
+  handL: THREE.Group;
+  handR: THREE.Group;
   legL: THREE.Group;
   legR: THREE.Group;
   kneeL: THREE.Group;
   kneeR: THREE.Group;
+  footL: THREE.Group;
+  footR: THREE.Group;
+  browL: THREE.Mesh;
+  browR: THREE.Mesh;
+  mouthObj: THREE.Mesh;
+  shadow: THREE.Mesh;
+  cloth: ClothParts;
+  clothLagX: number;
+  clothLagY: number;
   mats: THREE.MeshStandardMaterial[];
   props: Record<string, THREE.Object3D>;
   def: CharacterDef;
@@ -26,11 +58,6 @@ export interface Rig {
 const box = (w: number, h: number, d: number): THREE.BoxGeometry => new THREE.BoxGeometry(w, h, d);
 const sphere = (r: number, a = 14, b = 10): THREE.SphereGeometry => new THREE.SphereGeometry(r, a, b);
 
-/**
- * Portrait faces live in public/portraits. They are produced by
- * `npm run portraits` from the reference photos (or the illustrated stand-ins)
- * and mapped onto a curved plate on each 3D head.
- */
 const faceTextures = new Map<string, THREE.Texture>();
 
 export async function preloadFaces(): Promise<void> {
@@ -56,35 +83,79 @@ export async function preloadFaces(): Promise<void> {
 }
 
 /**
- * Builds a stylised low-poly teacher out of primitives with a real joint
- * hierarchy (hips -> torso -> arms/head, hips -> legs). No external models,
- * so every character can be posed procedurally.
+ * Builds an articulated 3D fighting-game character rig with tailored outfit
+ * geometry, procedural textile materials, secondary cloth bones, and full
+ * joint hierarchy (hips -> waist -> torso -> neck -> head, arms/hands, legs/feet).
  */
 export function buildCharacter(def: CharacterDef): Rig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
 
+  const bump = fabricBumpTexture();
   const mats: THREE.MeshStandardMaterial[] = [];
-  const mk = (color: number, rough = 0.78, metal = 0.04): THREE.MeshStandardMaterial => {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+  const mk = (
+    color: number,
+    rough = 0.78,
+    metal = 0.04,
+    extra: THREE.MeshStandardMaterialParameters = {},
+  ): THREE.MeshStandardMaterial => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
     mats.push(m);
     return m;
   };
 
   const p = def.palette;
-  const skin = mk(p.skin, 0.86);
-  const shirt = mk(p.shirt, 0.84);
-  const sleeve = p.vest ? mk(p.shirt2 ?? p.shirt, 0.84) : shirt;
-  const vest = p.vest ? mk(p.vest, 0.8) : shirt;
-  const pants = mk(p.pants, 0.88);
-  const hairMat = mk(p.hair, 0.62);
-  const shoeMat = mk(p.shoe, 0.6);
-  const accentMat = mk(p.accent, 0.5, 0.35);
+  const skin = mk(p.skin, 0.78, 0.02);
+  const hairMat = mk(p.hair, 0.65, 0.05);
+  const shoeMat = mk(p.shoe, 0.42, 0.12);
+  const accentMat = mk(p.accent, 0.35, 0.65);
   const white = mk(0xffffff, 0.45);
   const dark = mk(0x241d1b, 0.4);
-  const lipMat = mk(0x8a4438, 0.7);
-  const redBindi = mk(0xcf1f16, 0.5);
+  const lipMat = mk(0x8a4438, 0.68);
+  const redBindi = mk(0xcf1f16, 0.45);
+
+  // Character-specific outfit materials with fabric bump & weave textures
+  let topMat: THREE.MeshStandardMaterial;
+  let sleeveMat: THREE.MeshStandardMaterial;
+  let legMat: THREE.MeshStandardMaterial;
+  let clothMat: THREE.MeshStandardMaterial;
+
+  if (def.id === 'roy') {
+    const beigeTex = beigeCottonTexture();
+    topMat = mk(0xffffff, 0.78, 0.02, { map: beigeTex, bumpMap: bump, bumpScale: 0.012 });
+    sleeveMat = topMat;
+    legMat = mk(0xeedfc4, 0.82, 0.02, { map: beigeTex, bumpMap: bump, bumpScale: 0.012 });
+    clothMat = topMat;
+  } else if (def.id === 'rajan') {
+    // Betsy: Silk teal & antique gold saree + maroon contrast blouse
+    const sTex = sareeTexture('#11747d', '#e6b84c', '#9c1d4c');
+    topMat = mk(p.shirt, 0.56, 0.06, { bumpMap: bump, bumpScale: 0.01 });
+    sleeveMat = topMat;
+    clothMat = mk(0xffffff, 0.46, 0.08, { map: sTex, bumpMap: bump, bumpScale: 0.014, side: THREE.DoubleSide });
+    legMat = mk(0x0d5c63, 0.54, 0.06, { bumpMap: bump, bumpScale: 0.01 });
+  } else if (def.id === 'sunitha') {
+    // Sunitha: Blue churidar + matching blue/silver dupatta
+    const blueTex = churidarTexture('blue', '#1e63bd', '#13407d', '#dcebff');
+    topMat = mk(0xffffff, 0.7, 0.03, { map: blueTex, bumpMap: bump, bumpScale: 0.014, side: THREE.DoubleSide });
+    sleeveMat = mk(0x1b5bb0, 0.72, 0.03, { bumpMap: bump, bumpScale: 0.012 });
+    legMat = mk(0x154484, 0.74, 0.02, { bumpMap: bump, bumpScale: 0.012 });
+    clothMat = mk(0x3f84d9, 0.62, 0.05, { map: blueTex, bumpMap: bump, bumpScale: 0.01, transparent: true, opacity: 0.96, side: THREE.DoubleSide });
+  } else if (def.id === 'valli') {
+    // Neethu: Pink churidar + matching pink/gold dupatta
+    const pinkTex = churidarTexture('pink', '#dd3f7d', '#9e2152', '#f7d27a');
+    topMat = mk(0xffffff, 0.68, 0.04, { map: pinkTex, bumpMap: bump, bumpScale: 0.014, side: THREE.DoubleSide });
+    sleeveMat = mk(0xd83b78, 0.7, 0.04, { bumpMap: bump, bumpScale: 0.012 });
+    legMat = mk(0xb3295e, 0.74, 0.02, { bumpMap: bump, bumpScale: 0.012 });
+    clothMat = mk(0xf47eae, 0.6, 0.05, { map: pinkTex, bumpMap: bump, bumpScale: 0.01, transparent: true, opacity: 0.96, side: THREE.DoubleSide });
+  } else {
+    // King Swami: Premium formal suit + crimson/gold tie
+    const woolTex = suitWoolTexture();
+    topMat = mk(0xffffff, 0.72, 0.05, { map: woolTex, bumpMap: bump, bumpScale: 0.014, side: THREE.DoubleSide });
+    sleeveMat = topMat;
+    legMat = topMat;
+    clothMat = mk(0xffffff, 0.36, 0.12, { map: tieTexture() });
+  }
 
   const add = (
     parent: THREE.Object3D,
@@ -102,185 +173,385 @@ export function buildCharacter(def: CharacterDef): Rig {
     return mesh;
   };
 
-  // ------------------------------------------------------------ pelvis + legs
+  // Ground contact shadow disc (stays on ring mat beneath fighter)
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 0.75),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTexture(),
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0, 0.012, 0);
+  root.add(shadow);
+
+  const cloth: ClothParts = {};
+
+  // ------------------------------------------------------------ pelvis + legs + feet
   const hips = new THREE.Group();
   hips.position.y = 0.95;
   body.add(hips);
-  const pelvis = add(hips, new THREE.CylinderGeometry(0.175, 0.172, 0.25, 22), pants, 0, 0, 0);
+  const pelvis = add(hips, new THREE.CylinderGeometry(0.175, 0.172, 0.24, 24), legMat, 0, 0, 0);
   pelvis.scale.z = 0.72;
 
-  const isFlatShoe = def.id === 'sunitha' || def.id === 'rajan' || def.id === 'valli';
-  const isSneaker = def.id === 'roy';
+  const isChuridar = def.id === 'sunitha' || def.id === 'valli';
+  const isSaree = def.id === 'rajan';
+  const isFormalMale = def.id === 'roy' || def.id === 'swami';
 
   const makeLeg = (side: -1 | 1) => {
     const hip = new THREE.Group();
     hip.position.set(side * 0.095, -0.05, 0);
     hips.add(hip);
-    // Straight tailored trousers
-    const thigh = add(hip, new THREE.CapsuleGeometry(0.092, 0.31, 8, 16), pants, 0, -0.19, 0);
+    const thighRadius = isChuridar ? 0.084 : isSaree ? 0.086 : 0.092;
+    const thigh = add(hip, new THREE.CapsuleGeometry(thighRadius, 0.31, 8, 16), legMat, 0, -0.19, 0);
     thigh.scale.z = 0.94;
+
     const knee = new THREE.Group();
     knee.position.y = -0.42;
     hip.add(knee);
-    const calf = add(knee, new THREE.CapsuleGeometry(0.08, 0.31, 8, 16), pants, 0, -0.19, 0);
+    const calfRadius = isChuridar ? 0.064 : 0.078;
+    const calf = add(knee, new THREE.CapsuleGeometry(calfRadius, 0.31, 8, 16), legMat, 0, -0.19, 0);
     calf.scale.z = 0.92;
-    // Trouser cuff
-    add(knee, new THREE.CylinderGeometry(0.084, 0.082, 0.09, 14), pants, 0, -0.37, 0);
 
-    if (isFlatShoe) {
-      // Cream ballet flats (Pics 2 & 3)
-      add(knee, new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12), skin, 0, -0.42, 0.01);
-      const flat = add(knee, new THREE.CapsuleGeometry(0.056, 0.14, 6, 12), shoeMat, 0, -0.452, 0.068);
-      flat.rotation.x = Math.PI / 2;
-      flat.scale.set(1.06, 1, 0.58);
-      add(knee, new THREE.SphereGeometry(0.018, 8, 6), mk(0xdfd2bc, 0.6), 0, -0.432, 0.125);
-    } else if (isSneaker) {
-      // Black-and-white panda sneakers (Pic 4)
-      const upper = add(knee, new THREE.CapsuleGeometry(0.062, 0.15, 6, 12), shoeMat, 0, -0.435, 0.072);
-      upper.rotation.x = Math.PI / 2;
-      upper.scale.set(1.12, 1, 0.82);
-      const sole = add(knee, new THREE.BoxGeometry(0.14, 0.036, 0.255), white, 0, -0.468, 0.072);
-      sole.castShadow = true;
-      // White mid-panel + black toe cap
-      add(knee, box(0.132, 0.042, 0.09), white, 0, -0.434, 0.04);
-      add(knee, box(0.134, 0.038, 0.08), shoeMat, 0, -0.438, 0.135);
-    } else {
-      // Black leather dress shoes (Pic 5: King Swami)
-      const dress = add(knee, new THREE.CapsuleGeometry(0.06, 0.16, 6, 12), shoeMat, 0, -0.44, 0.078);
-      dress.rotation.x = Math.PI / 2;
-      dress.scale.set(1.05, 1, 0.72);
-      add(knee, box(0.125, 0.028, 0.25), mk(0x0c0b0a, 0.4), 0, -0.468, 0.078);
+    if (isChuridar) {
+      // Churidar ankle gathers (churis)
+      for (let c = 0; c < 3; c++) {
+        add(knee, new THREE.TorusGeometry(0.064, 0.012, 8, 16), legMat, 0, -0.31 - c * 0.032, 0).rotation.x = Math.PI / 2;
+      }
+    } else if (isFormalMale) {
+      // Crisp trouser cuff
+      add(knee, new THREE.CylinderGeometry(0.084, 0.082, 0.09, 16), legMat, 0, -0.37, 0);
     }
-    return { hip, knee };
+
+    const foot = new THREE.Group();
+    foot.position.y = -0.42;
+    knee.add(foot);
+
+    if (isFormalMale) {
+      // Formal leather Oxford shoes (Roy Paul brown / King Swami black)
+      add(foot, new THREE.CylinderGeometry(0.052, 0.052, 0.04, 12), shoeMat, 0, 0.005, 0.005);
+      const shoeBody = add(foot, new THREE.CapsuleGeometry(0.056, 0.16, 8, 14), shoeMat, 0, -0.02, 0.075);
+      shoeBody.rotation.x = Math.PI / 2;
+      shoeBody.scale.set(1.06, 1, 0.68);
+      // Stacked dress heel & welt sole
+      add(foot, box(0.12, 0.022, 0.255), mk(0x19120e, 0.45), 0, -0.048, 0.072);
+      add(foot, box(0.11, 0.022, 0.08), mk(0x140d0a, 0.5), 0, -0.055, -0.012);
+    } else {
+      // Traditional juttis / embellished ethnic sandals (Betsy, Sunitha, Neethu)
+      add(foot, new THREE.CylinderGeometry(0.046, 0.048, 0.035, 12), skin, 0, 0.008, 0.01);
+      const jutti = add(foot, new THREE.CapsuleGeometry(0.05, 0.135, 8, 12), shoeMat, 0, -0.026, 0.068);
+      jutti.rotation.x = Math.PI / 2;
+      jutti.scale.set(1.04, 1, 0.56);
+      // Gold/accent toe strap or embellishment
+      add(foot, new THREE.TorusGeometry(0.046, 0.01, 6, 14, Math.PI), accentMat, 0, -0.016, 0.085);
+      add(foot, box(0.105, 0.016, 0.22), mk(0x3a281c, 0.7), 0, -0.048, 0.068);
+    }
+    return { hip, knee, foot };
   };
   const legL = makeLeg(-1);
   const legR = makeLeg(1);
 
-  // ------------------------------------------------------------ torso
+  // ------------------------------------------------------------ waist + torso
+  const waist = new THREE.Group();
+  waist.position.y = 0.09;
+  hips.add(waist);
+
   const torso = new THREE.Group();
-  torso.position.y = 0.11;
-  hips.add(torso);
-  const isWomen = def.id === 'sunitha' || def.id === 'rajan' || def.id === 'valli';
-  const chestTop = isWomen ? 0.21 : 0.23;
-  const chestBot = isWomen ? 0.165 : 0.182;
+  torso.position.y = 0.05;
+  waist.add(torso);
 
-  const chest = add(torso, new THREE.CylinderGeometry(chestTop, chestBot, 0.54, 24), vest, 0, 0.31, 0);
-  chest.scale.z = 0.65;
-  const yoke = add(torso, new THREE.SphereGeometry(chestTop * 0.9, 22, 14), vest, 0, 0.525, 0);
-  yoke.scale.set(1.08, 0.55, 0.68);
-  for (const sx of [-1, 1]) {
-    const shoulder = add(torso, new THREE.SphereGeometry(0.092, 16, 12), vest, sx * (chestTop * 0.8), 0.5, 0);
-    shoulder.scale.set(1.02, 0.68, 0.72);
-  }
-  // Curved untucked shirt / vest hem
-  const hem = add(torso, new THREE.CylinderGeometry(chestBot * 1.06, chestBot * 1.18, 0.18, 24), vest, 0, 0.025, 0);
-  hem.scale.z = 0.7;
+  const isWoman = def.id === 'rajan' || def.id === 'sunitha' || def.id === 'valli';
+  const chestTop = isWoman ? 0.205 : def.id === 'swami' ? 0.245 : 0.228;
+  const chestBot = isWoman ? 0.155 : def.id === 'swami' ? 0.19 : 0.175;
 
-  if (def.features.vest) {
-    // King Swami (Pic 5): light-blue collared shirt under dark-navy Nehru vest with 5 buttons
-    const shirtFront = add(torso, new THREE.CylinderGeometry(0.11, 0.09, 0.22, 14), shirt, 0, 0.48, 0.06);
-    shirtFront.scale.set(1, 1, 0.6);
-    add(torso, box(0.032, 0.48, 0.018), mk(0x141d33, 0.75), 0, 0.3, 0.132);
-    for (let i = 0; i < 5; i++) {
-      add(torso, sphere(0.015, 8, 6), mk(0x2a3347, 0.35, 0.4), 0, 0.12 + i * 0.095, 0.144);
-    }
-    // Mandarin vest collar
-    const mCollar = add(torso, new THREE.CylinderGeometry(0.105, 0.115, 0.075, 18), vest, 0, 0.58, 0);
-    mCollar.scale.z = 0.86;
-  } else {
-    // Crisp white button-up shirt with open V-neck, collar flaps, placket & buttons
-    add(torso, box(0.085, 0.07, 0.025), skin, 0, 0.545, 0.116);
-    add(torso, box(0.048, 0.44, 0.016), mk(0xf0efe9, 0.7), 0, 0.26, 0.126);
-    for (let i = 0; i < 4; i++) {
-      add(torso, sphere(0.013, 8, 6), mk(0xd8d8d2, 0.4), 0, 0.11 + i * 0.105, 0.136);
-    }
-    if (def.id === 'roy') {
-      // Left chest pocket (Pic 4)
-      add(torso, box(0.09, 0.085, 0.014), mk(0xf2f1ec, 0.75), 0.11, 0.34, 0.124);
-    }
+  if (isSaree) {
+    // Betsy: Fitted saree blouse + exposed waist + draped saree skirt + layered pleats + shoulder pallu
+    const blouse = add(torso, new THREE.CylinderGeometry(chestTop, 0.16, 0.34, 24), topMat, 0, 0.4, 0);
+    blouse.scale.z = 0.65;
+    const midSkin = add(torso, new THREE.CylinderGeometry(0.158, 0.165, 0.17, 22), skin, 0, 0.15, 0);
+    midSkin.scale.z = 0.66;
+    const yoke = add(torso, sphere(chestTop * 0.88, 22, 14), topMat, 0, 0.525, 0);
+    yoke.scale.set(1.06, 0.52, 0.68);
     for (const sx of [-1, 1]) {
-      const collar = add(torso, box(0.075, 0.062, 0.022), shirt, sx * 0.05, 0.562, 0.118);
-      collar.rotation.z = sx * 0.36;
-      collar.rotation.y = sx * 0.2;
+      const sh = add(torso, sphere(0.088, 16, 12), topMat, sx * (chestTop * 0.8), 0.5, 0);
+      sh.scale.set(1.0, 0.68, 0.72);
+    }
+
+    // Saree waist tuck & draped wrap
+    const waistWrap = add(hips, new THREE.CylinderGeometry(0.185, 0.215, 0.26, 26), clothMat, 0, -0.02, 0);
+    waistWrap.scale.z = 0.76;
+
+    // Split wrap lower saree skirt around hips (allows wide kicks without clipping)
+    const skirtBack = add(
+      hips,
+      new THREE.CylinderGeometry(0.195, 0.235, 0.66, 24, 1, true, Math.PI * 0.45, Math.PI * 1.1),
+      clothMat,
+      0,
+      -0.46,
+      0,
+    );
+    skirtBack.scale.z = 0.78;
+
+    // Articulated front saree pleats (5 folded layers)
+    const pleats = new THREE.Group();
+    pleats.position.set(0, -0.08, 0.125);
+    hips.add(pleats);
+    for (let i = -2; i <= 2; i++) {
+      const fold = add(pleats, new THREE.CylinderGeometry(0.028, 0.042, 0.72, 10), clothMat, i * 0.036, -0.36, 0.01 - Math.abs(i) * 0.008);
+      fold.scale.z = 0.45;
+    }
+    // Gold zari strip at bottom of front pleats
+    add(pleats, box(0.21, 0.085, 0.025), accentMat, 0, -0.69, 0.012);
+    cloth.pleats = pleats;
+
+    // Diagonal torso saree drape across chest over left shoulder
+    const chestDrape = add(torso, new THREE.CylinderGeometry(0.218, 0.178, 0.54, 24, 1, true, -0.4, Math.PI * 1.15), clothMat, 0, 0.26, 0.015);
+    chestDrape.scale.z = 0.68;
+    chestDrape.rotation.z = -0.38;
+
+    // Trailing saree pallu behind left shoulder
+    const pallu = new THREE.Group();
+    pallu.position.set(-0.17, 0.55, -0.07);
+    torso.add(pallu);
+    const palluCloth = add(pallu, box(0.22, 0.66, 0.022), clothMat, -0.02, -0.32, -0.04);
+    palluCloth.rotation.x = 0.16;
+    palluCloth.rotation.z = -0.08;
+    add(pallu, box(0.225, 0.075, 0.025), accentMat, -0.04, -0.62, -0.09).rotation.x = 0.16;
+    cloth.pallu = pallu;
+  } else {
+    const chest = add(torso, new THREE.CylinderGeometry(chestTop, chestBot, 0.54, 24), topMat, 0, 0.31, 0);
+    chest.scale.z = 0.66;
+    const yoke = add(torso, sphere(chestTop * 0.9, 22, 14), topMat, 0, 0.525, 0);
+    yoke.scale.set(1.08, 0.55, 0.68);
+    for (const sx of [-1, 1]) {
+      const sh = add(torso, sphere(0.092, 16, 12), topMat, sx * (chestTop * 0.8), 0.5, 0);
+      sh.scale.set(1.02, 0.68, 0.72);
+    }
+
+    if (def.id === 'roy') {
+      // Roy Paul: Beige formal shirt tucked smoothly with crisp collar, buttons & chest pocket
+      add(torso, box(0.082, 0.065, 0.024), skin, 0, 0.545, 0.116);
+      add(torso, box(0.046, 0.44, 0.016), mk(0xd4c3a4, 0.75), 0, 0.27, 0.128);
+      for (let i = 0; i < 4; i++) {
+        add(torso, sphere(0.013, 8, 6), mk(0x9a825c, 0.45), 0, 0.12 + i * 0.105, 0.138);
+      }
+      add(torso, box(0.088, 0.082, 0.014), mk(0xd6c6a8, 0.78), 0.11, 0.34, 0.126);
+      for (const sx of [-1, 1]) {
+        const collar = add(torso, box(0.076, 0.06, 0.022), topMat, sx * 0.05, 0.562, 0.118);
+        collar.rotation.z = sx * 0.36;
+        collar.rotation.y = sx * 0.2;
+      }
+
+      // Roy Paul's Premium Leather Belt + Detailed Brass/Gold Frame Buckle (attached to hips!)
+      const beltLeather = mk(0x4b2814, 0.42, 0.12);
+      const beltStrap = add(hips, new THREE.CylinderGeometry(0.184, 0.184, 0.062, 24), beltLeather, 0, 0.075, 0);
+      beltStrap.scale.z = 0.74;
+      // Belt loops
+      for (const lx of [-0.14, -0.06, 0.06, 0.14]) {
+        add(hips, box(0.018, 0.068, 0.016), beltLeather, lx, 0.075, 0.132);
+      }
+      // Detailed multi-piece brass buckle
+      const buckleMat = mk(0xe5b942, 0.2, 0.88);
+      const buckleFrame = new THREE.Group();
+      buckleFrame.position.set(0, 0.075, 0.142);
+      hips.add(buckleFrame);
+      add(buckleFrame, box(0.076, 0.012, 0.018), buckleMat, 0, 0.026, 0);
+      add(buckleFrame, box(0.076, 0.012, 0.018), buckleMat, 0, -0.026, 0);
+      add(buckleFrame, box(0.012, 0.062, 0.018), buckleMat, -0.032, 0, 0);
+      add(buckleFrame, box(0.012, 0.062, 0.018), buckleMat, 0.032, 0, 0);
+      add(buckleFrame, box(0.038, 0.009, 0.022), buckleMat, -0.012, 0, 0.002); // buckle tongue
+      add(buckleFrame, box(0.018, 0.064, 0.022), beltLeather, -0.048, 0, -0.002); // keeper loop
+    } else if (isChuridar) {
+      // Sunitha (Blue) & Neethu (Pink) Churidars: tailored kurta bodice + slit flared skirt + dupatta
+      const neckTrim = mk(def.id === 'sunitha' ? 0xd8e8ff : 0xf6c96b, 0.45, 0.25);
+      add(torso, box(0.09, 0.11, 0.02), neckTrim, 0, 0.48, 0.125);
+      add(torso, box(0.06, 0.06, 0.022), skin, 0, 0.545, 0.118);
+
+      // Articulated split kurta skirt (follows hips with secondary swing, prevents thigh clipping)
+      const kurtaSkirt = new THREE.Group();
+      kurtaSkirt.position.set(0, 0.05, 0);
+      hips.add(kurtaSkirt);
+      const flareLen = def.id === 'valli' ? 0.44 : 0.36;
+      const frontPanel = add(
+        kurtaSkirt,
+        new THREE.CylinderGeometry(0.17, 0.215, flareLen, 18, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+        topMat,
+        0,
+        -flareLen * 0.5,
+        0.01,
+      );
+      frontPanel.scale.z = 0.76;
+      const backPanel = add(
+        kurtaSkirt,
+        new THREE.CylinderGeometry(0.17, 0.215, flareLen, 18, 1, true, Math.PI * 0.62, Math.PI * 0.76),
+        topMat,
+        0,
+        -flareLen * 0.5,
+        -0.01,
+      );
+      backPanel.scale.z = 0.76;
+      cloth.kurtaSkirt = kurtaSkirt;
+
+      if (def.id === 'sunitha') {
+        // Sunitha: symmetrical U-draped blue dupatta over both shoulders + 2 trailing tails
+        const frontU = add(torso, new THREE.TorusGeometry(0.145, 0.028, 8, 18, Math.PI), clothMat, 0, 0.46, 0.105);
+        frontU.rotation.z = Math.PI;
+        frontU.scale.set(1.05, 1.35, 0.55);
+
+        const dupL = new THREE.Group();
+        dupL.position.set(-0.15, 0.54, -0.04);
+        torso.add(dupL);
+        add(dupL, box(0.095, 0.62, 0.018), clothMat, 0, -0.31, -0.05).rotation.x = 0.12;
+        add(dupL, box(0.098, 0.05, 0.02), neckTrim, 0, -0.6, -0.085);
+        cloth.dupattaL = dupL;
+
+        const dupR = new THREE.Group();
+        dupR.position.set(0.15, 0.54, -0.04);
+        torso.add(dupR);
+        add(dupR, box(0.095, 0.62, 0.018), clothMat, 0, -0.31, -0.05).rotation.x = 0.12;
+        add(dupR, box(0.098, 0.05, 0.02), neckTrim, 0, -0.6, -0.085);
+        cloth.dupattaR = dupR;
+      } else {
+        // Neethu (Valli): distinct diagonal one-shoulder pink & gold dupatta + flowing back drape
+        const diagWrap = add(torso, box(0.12, 0.54, 0.025), clothMat, -0.02, 0.34, 0.118);
+        diagWrap.rotation.z = -0.52;
+        const dupL = new THREE.Group();
+        dupL.position.set(-0.16, 0.54, -0.05);
+        torso.add(dupL);
+        add(dupL, box(0.14, 0.68, 0.02), clothMat, -0.01, -0.34, -0.05).rotation.x = 0.14;
+        add(dupL, box(0.145, 0.06, 0.024), neckTrim, -0.01, -0.66, -0.095);
+        cloth.dupattaL = dupL;
+      }
+    } else {
+      // King Swami: Premium Tailored Formal Suit + White Dress Shirt + Crimson/Gold Silk Tie + Coat Skirt
+      const whiteShirt = mk(0xf6f6f4, 0.65);
+      // White shirt V-bib
+      add(torso, box(0.13, 0.34, 0.025), whiteShirt, 0, 0.42, 0.125);
+      // Silk tie (knot + articulated hanging tie blade)
+      add(torso, box(0.036, 0.036, 0.028), clothMat, 0, 0.525, 0.142);
+      const tieGroup = new THREE.Group();
+      tieGroup.position.set(0, 0.51, 0.145);
+      torso.add(tieGroup);
+      add(tieGroup, box(0.044, 0.28, 0.012), clothMat, 0, -0.14, 0);
+      cloth.tie = tieGroup;
+
+      // Structured notch suit lapels
+      for (const sx of [-1, 1]) {
+        const lapel = add(torso, box(0.068, 0.34, 0.024), topMat, sx * 0.075, 0.41, 0.135);
+        lapel.rotation.z = sx * -0.19;
+      }
+      // Suit buttons & pocket square
+      for (let i = 0; i < 2; i++) {
+        add(torso, sphere(0.015, 8, 6), mk(0x0c0e14, 0.3, 0.5), 0, 0.12 + i * 0.11, 0.148);
+      }
+      add(torso, box(0.058, 0.022, 0.012), accentMat, 0.125, 0.39, 0.135);
+
+      // Split formal suit jacket skirt (allows kicking without clipping)
+      const suitSkirt = new THREE.Group();
+      suitSkirt.position.set(0, 0.04, 0);
+      hips.add(suitSkirt);
+      const sBack = add(
+        suitSkirt,
+        new THREE.CylinderGeometry(0.195, 0.215, 0.26, 20, 1, true, Math.PI * 0.35, Math.PI * 1.3),
+        topMat,
+        0,
+        -0.13,
+        -0.01,
+      );
+      sBack.scale.z = 0.75;
+      cloth.kurtaSkirt = suitSkirt;
     }
   }
 
-  // ------------------------------------------------------------ arms & hands
+  // ------------------------------------------------------------ arms + elbows + hands
   const makeArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * (chestTop + 0.022), 0.47, 0);
+    shoulder.position.set(side * (chestTop + 0.024), 0.47, 0);
     torso.add(shoulder);
-    const upper = add(shoulder, new THREE.CapsuleGeometry(0.06, 0.19, 8, 12), sleeve, 0, -0.135, 0);
+    const upper = add(shoulder, new THREE.CapsuleGeometry(0.06, 0.19, 8, 12), sleeveMat, 0, -0.135, 0);
     upper.scale.z = 0.94;
     const elbow = new THREE.Group();
     elbow.position.y = -0.3;
     shoulder.add(elbow);
 
-    if (def.features.vest) {
-      // Long-sleeve shirt (Pic 5: King Swami)
-      const foreSleeve = add(elbow, new THREE.CapsuleGeometry(0.054, 0.19, 8, 12), sleeve, 0, -0.115, 0);
-      foreSleeve.scale.z = 0.94;
-      add(elbow, new THREE.CylinderGeometry(0.056, 0.054, 0.055, 12), sleeve, 0, -0.215, 0);
+    if (def.id === 'roy' || def.id === 'swami') {
+      // Full-length tailored sleeves (Roy beige formal shirt / Swami suit jacket)
+      const fore = add(elbow, new THREE.CapsuleGeometry(0.054, 0.19, 8, 12), sleeveMat, 0, -0.115, 0);
+      fore.scale.z = 0.94;
+      const cuffMat = def.id === 'swami' ? mk(0xf6f6f4, 0.65) : sleeveMat;
+      add(elbow, new THREE.CylinderGeometry(0.052, 0.05, 0.045, 14), cuffMat, 0, -0.218, 0);
+    } else if (isSaree) {
+      // Short saree blouse sleeve with gold zari arm border + skin forearm
+      add(shoulder, new THREE.CylinderGeometry(0.062, 0.064, 0.04, 14), accentMat, 0, -0.18, 0);
+      const bareUpper = add(shoulder, new THREE.CapsuleGeometry(0.05, 0.08, 6, 10), skin, 0, -0.24, 0);
+      bareUpper.scale.z = 0.92;
+      const fore = add(elbow, new THREE.CapsuleGeometry(0.045, 0.185, 8, 12), skin, 0, -0.12, 0);
+      fore.scale.z = 0.92;
+      // Gold bangles on wrists
+      add(elbow, new THREE.TorusGeometry(0.048, 0.008, 6, 16), accentMat, 0, -0.205, 0).rotation.x = Math.PI / 2;
     } else {
-      // Rolled-up 3/4 sleeve (Pics 2, 3, 4)
-      add(shoulder, new THREE.CylinderGeometry(0.068, 0.064, 0.06, 12), sleeve, 0, -0.255, 0);
-      add(elbow, new THREE.CylinderGeometry(0.066, 0.062, 0.065, 14), sleeve, 0, -0.02, 0);
-      const fore = add(elbow, new THREE.CapsuleGeometry(0.048, 0.175, 8, 12), skin, 0, -0.135, 0);
+      // 3/4 churidar sleeves (Sunitha & Neethu) with embroidered cuff
+      add(shoulder, new THREE.CylinderGeometry(0.065, 0.062, 0.05, 12), sleeveMat, 0, -0.255, 0);
+      const cuffAccent = mk(def.id === 'sunitha' ? 0xd8e8ff : 0xf6c96b, 0.45, 0.25);
+      add(elbow, new THREE.CylinderGeometry(0.062, 0.058, 0.055, 14), cuffAccent, 0, -0.02, 0);
+      const fore = add(elbow, new THREE.CapsuleGeometry(0.046, 0.175, 8, 12), skin, 0, -0.135, 0);
       fore.scale.z = 0.92;
     }
 
-    // Smooth sculpted hand (palm + thumb + fingers) like Pic 1
-    const palm = add(elbow, new THREE.SphereGeometry(0.052, 12, 10), skin, 0, -0.258, 0.008);
-    palm.scale.set(0.95, 1.0, 0.65);
-    const fingers = add(elbow, new THREE.CapsuleGeometry(0.042, 0.048, 6, 10), skin, 0, -0.305, 0.012);
-    fingers.scale.set(0.95, 1.0, 0.55);
-    const thumb = add(elbow, new THREE.CapsuleGeometry(0.018, 0.035, 6, 8), skin, side * -0.048, -0.258, 0.028);
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.24, 0);
+    elbow.add(hand);
+    // Articulated palm + curled fighting fingers + thumb
+    const palm = add(hand, sphere(0.05, 12, 10), skin, 0, -0.02, 0.006);
+    palm.scale.set(0.95, 0.95, 0.65);
+    const fingers = add(hand, new THREE.CapsuleGeometry(0.04, 0.045, 6, 10), skin, 0, -0.062, 0.015);
+    fingers.scale.set(0.94, 0.9, 0.6);
+    const thumb = add(hand, new THREE.CapsuleGeometry(0.017, 0.032, 6, 8), skin, side * -0.046, -0.025, 0.026);
     thumb.rotation.z = side * 0.45;
-    return { shoulder, elbow };
+    return { shoulder, elbow, hand };
   };
   const armL = makeArm(-1);
   const armR = makeArm(1);
 
-  // Wristwatch on left wrist (Pics 2, 3, 4)
-  add(armL.elbow, new THREE.CylinderGeometry(0.052, 0.052, 0.036, 14), metalMatLike(mk), 0, -0.208, 0);
+  // Subtle metallic wristwatch on left wrist
+  add(armL.elbow, new THREE.CylinderGeometry(0.05, 0.05, 0.03, 14), mk(0x9ca2a8, 0.3, 0.8), 0, -0.205, 0);
 
-  // ------------------------------------------------------------ head & neck
+  // ------------------------------------------------------------ neck + head + facial controls
   const neck = new THREE.Group();
   neck.position.y = 0.575;
   torso.add(neck);
   const neckMesh = add(neck, new THREE.CylinderGeometry(0.084, 0.106, 0.135, 16), skin, 0, 0.065, 0);
   neckMesh.scale.z = 0.92;
+
   const head = new THREE.Group();
   head.position.y = 0.315;
   neck.add(head);
 
-  const skull = add(head, sphere(0.2, 26, 20), skin);
+  const skull = add(head, sphere(0.2, 28, 22), skin);
   skull.scale.set(0.73, 0.89, 0.64);
-
-  // ears
   add(head, sphere(0.032, 8, 6), skin, -0.195, -0.01, 0);
   add(head, sphere(0.032, 8, 6), skin, 0.195, -0.01, 0);
 
-  // fallback facial primitives (hidden when photo face shell loads)
   for (const sx of [-1, 1]) {
     const eye = add(head, sphere(0.047, 10, 8), white, sx * 0.073, 0.03, 0.165);
     eye.scale.set(1, 1, 0.6);
     add(head, sphere(0.023, 8, 6), dark, sx * 0.076, 0.03, 0.196);
-    add(head, box(0.095, 0.016, 0.014), hairMat, sx * 0.075, 0.088, 0.178);
   }
+  const browL = add(head, box(0.082, 0.015, 0.016), hairMat, -0.072, 0.085, 0.184);
+  const browR = add(head, box(0.082, 0.015, 0.016), hairMat, 0.072, 0.085, 0.184);
   const nose = add(head, new THREE.ConeGeometry(0.036, 0.07, 7), skin, 0, -0.002, 0.2);
   nose.rotation.x = Math.PI / 2;
-  add(head, box(0.078, 0.022, 0.02), lipMat, 0, -0.078, 0.19);
+  const mouthObj = add(head, box(0.078, 0.022, 0.02), lipMat, 0, -0.078, 0.19);
   if (def.features.bindi) add(head, sphere(0.016, 8, 6), redBindi, 0, 0.095, 0.185);
 
-  // Hair cap (recedes slightly at temples for Roy/Swami like Pics 4 & 5)
   const capOffsetZ = def.id === 'roy' || def.id === 'swami' ? -0.075 : -0.052;
   const cap = add(head, new THREE.SphereGeometry(0.2, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, 0, 0.035, capOffsetZ);
   cap.scale.set(0.98, 1.0, 0.9);
   add(head, sphere(0.17, 16, 12), hairMat, 0, -0.01, -0.082).scale.set(0.94, 1.0, 0.86);
 
   if (def.features.bun) {
-    // HM Rajan (Pic 3): curly ponytail/cluster at back
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
       const curl = add(
@@ -296,21 +567,29 @@ export function buildCharacter(def: CharacterDef): Rig {
     add(head, sphere(0.085, 12, 10), hairMat, 0, -0.02, -0.2);
   }
   if (def.features.ponytail) {
-    const tail = add(head, new THREE.CapsuleGeometry(0.048, 0.28, 8, 10), hairMat, 0, -0.22, -0.2);
-    tail.rotation.x = -0.28;
-    add(head, sphere(0.08, 10, 8), hairMat, 0, -0.02, -0.21);
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0, -0.02, -0.21);
+    head.add(tailGroup);
+    add(tailGroup, sphere(0.075, 10, 8), hairMat, 0, 0, 0);
+    add(tailGroup, new THREE.TorusGeometry(0.05, 0.012, 6, 12), accentMat, 0, -0.05, 0).rotation.x = Math.PI / 2;
+    const tail = add(tailGroup, new THREE.CapsuleGeometry(0.048, 0.28, 8, 10), hairMat, 0, -0.2, 0);
+    tail.rotation.x = -0.22;
+    cloth.hairTail = tailGroup;
   }
   if (def.features.longHair) {
-    // Sunitha (Pic 2): smooth wavy locks framing sides and cascading down the back
     for (const sx of [-1, 1]) {
       const sideLock = add(head, new THREE.CapsuleGeometry(0.055, 0.34, 8, 10), hairMat, sx * 0.175, -0.17, -0.06);
       sideLock.rotation.z = sx * 0.08;
       sideLock.scale.z = 0.85;
     }
+    const hairBack = new THREE.Group();
+    hairBack.position.set(0, -0.04, -0.15);
+    head.add(hairBack);
     for (let i = -1; i <= 1; i++) {
-      const backLock = add(head, new THREE.CapsuleGeometry(0.075, 0.38, 8, 10), hairMat, i * 0.075, -0.21, -0.165);
-      backLock.rotation.x = -0.12;
+      const backLock = add(hairBack, new THREE.CapsuleGeometry(0.075, 0.38, 8, 10), hairMat, i * 0.075, -0.18, -0.02);
+      backLock.rotation.x = -0.1;
     }
+    cloth.hairTail = hairBack;
   }
   if (def.features.moustache) {
     add(head, new THREE.CapsuleGeometry(0.016, 0.09, 6, 8), hairMat, 0, -0.046, 0.188).rotation.z = Math.PI / 2;
@@ -330,38 +609,29 @@ export function buildCharacter(def: CharacterDef): Rig {
     add(head, box(0.042, 0.008, 0.008), frameMat, 0, 0.034, 0.196);
   }
 
-  // Personal accessories from reference photos
+  // Personal earrings
   if (def.id === 'rajan') {
-    // Pearl stud earrings (Pic 3)
     for (const sx of [-1, 1]) add(head, sphere(0.016, 8, 6), mk(0xf7f4ea, 0.25, 0.2), sx * 0.2, -0.075, 0.01);
   }
-  if (def.id === 'sunitha') {
-    // Small silver earrings (Pic 2)
-    for (const sx of [-1, 1]) add(head, sphere(0.014, 8, 6), mk(0xd8dde2, 0.3, 0.6), sx * 0.2, -0.08, 0.01);
-  }
-  if (def.id === 'valli') {
-    // Pearl necklace
-    const pearl = mk(0xf7f4ea, 0.3, 0.25);
-    for (let i = 0; i < 7; i++) {
-      const a = -0.85 + i * 0.283;
-      add(torso, sphere(0.014, 8, 6), pearl, Math.sin(a) * 0.085, 0.5 - Math.cos(a) * 0.05, 0.126);
-    }
+  if (def.id === 'sunitha' || def.id === 'valli') {
+    const earMat = def.id === 'valli' ? mk(0xf6c96b, 0.25, 0.7) : mk(0xd8dde2, 0.3, 0.6);
+    for (const sx of [-1, 1]) add(head, sphere(0.015, 8, 6), earMat, sx * 0.2, -0.08, 0.01);
   }
 
-  // Photo face shell: a sculpted, lit surface (dome, brow, nose, cheeks, chin)
-  // carrying the portrait, so each head is a model rather than a flat sticker.
+  // Photo face shell wrapped cleanly over sculpted skull
   const faceTex = faceTextures.get(def.id);
   if (faceTex) {
     head.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
-      // the portrait already carries eyes, nose, mouth and ears
-      if (obj.position.z > 0.15) mesh.visible = false;
+      if (obj.position.z > 0.15 && obj !== browL && obj !== browR && obj !== mouthObj) mesh.visible = false;
       if (Math.abs(Math.abs(obj.position.x) - 0.195) < 0.012 && Math.abs(obj.position.z) < 0.01) mesh.visible = false;
     });
-    // The portrait is wrapped over a real skull shell: it covers ~220° from ear
-    // to ear, so the head keeps a face from three-quarter and profile views
-    // instead of being a flat card. A nose/cheek/jaw relief is pushed outward.
+    // Hide fallback brows/mouth unless expressing loudly
+    browL.visible = false;
+    browR.visible = false;
+    mouthObj.visible = false;
+
     const R = 0.205;
     const ARC = Math.PI * 0.61;
     const faceGeo = new THREE.SphereGeometry(R, 44, 36, Math.PI / 2 - ARC, ARC * 2, Math.PI * 0.16, Math.PI * 0.74);
@@ -390,30 +660,29 @@ export function buildCharacter(def: CharacterDef): Rig {
         map: faceTex,
         emissiveMap: faceTex,
         emissive: new THREE.Color(0x242424),
-        roughness: 0.95,
+        roughness: 0.88,
         metalness: 0,
         transparent: true,
         alphaTest: 0.02,
         depthWrite: false,
       }),
     );
-    shell.position.set(0, 0.0, 0.0);
     shell.renderOrder = 2;
     shell.castShadow = false;
     head.add(shell);
   }
 
-  // Signature props: each teacher brings their own toy to the ring.
+  // ------------------------------------------------------------ signature props & Swami's royal crown
   const props: Record<string, THREE.Object3D> = {};
   const glow = (color: number, opacity = 1): THREE.MeshBasicMaterial =>
     new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false });
 
   if (def.id === 'roy') {
     const gauntlet = new THREE.Group();
-    gauntlet.add(new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.022, 8, 18), mk(0xffd23f, 0.32, 0.55)));
+    gauntlet.add(new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.022, 8, 18), mk(0xffd23f, 0.28, 0.65)));
     gauntlet.add(new THREE.Mesh(sphere(0.075, 12, 10), glow(0xfff0a0)));
-    gauntlet.position.set(0, -0.265, 0.03);
-    armR.elbow.add(gauntlet);
+    gauntlet.position.set(0, -0.025, 0.03);
+    armR.hand.add(gauntlet);
     gauntlet.visible = false;
     props.gauntlet = gauntlet;
   }
@@ -437,27 +706,61 @@ export function buildCharacter(def: CharacterDef): Rig {
     const handle = new THREE.Mesh(box(0.035, 0.11, 0.035), mk(0x2a2a2a, 0.6));
     handle.position.set(0, -0.06, 0.02);
     mega.add(handle);
-    mega.position.set(0, -0.265, 0.02);
-    armL.elbow.add(mega);
+    mega.position.set(0, -0.025, 0.02);
+    armL.hand.add(mega);
     mega.visible = false;
     props.megaphone = mega;
-    // small gold earrings, straight from the reference photo
-    add(head, sphere(0.017, 8, 6), mk(0xffd76a, 0.35, 0.6), -0.2, -0.085, 0);
-    add(head, sphere(0.017, 8, 6), mk(0xffd76a, 0.35, 0.6), 0.2, -0.085, 0);
   }
   if (def.id === 'valli') {
     const phone = new THREE.Group();
-    phone.add(new THREE.Mesh(box(0.055, 0.11, 0.018), mk(0x1b1b22, 0.4, 0.55)));
+    phone.add(new THREE.Mesh(box(0.055, 0.11, 0.018), mk(0x1b1b22, 0.35, 0.6)));
     const screen = new THREE.Mesh(box(0.045, 0.085, 0.004), glow(0x8effc0));
     screen.position.z = 0.011;
     phone.add(screen);
-    phone.position.set(0, -0.275, 0.05);
+    phone.position.set(0, -0.035, 0.05);
     phone.rotation.x = -0.4;
-    armR.elbow.add(phone);
+    armR.hand.add(phone);
     phone.visible = false;
     props.phone = phone;
   }
   if (def.id === 'swami') {
+    // Detailed Royal Gold & Jeweled Crown fitted snugly onto King Swami's head
+    const crown = new THREE.Group();
+    const goldMat = mk(0xffcf3f, 0.22, 0.88);
+    const velvetMat = mk(0x7c1124, 0.85, 0.04);
+    const rubyMat = mk(0xe61c38, 0.15, 0.35);
+    const sapphireMat = mk(0x2584ff, 0.15, 0.35);
+
+    const innerCap = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), velvetMat);
+    innerCap.position.y = 0.01;
+    crown.add(innerCap);
+
+    const baseBand = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.148, 0.055, 22), goldMat);
+    crown.add(baseBand);
+    const lowerRim = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.014, 8, 22), goldMat);
+    lowerRim.rotation.x = Math.PI / 2;
+    lowerRim.position.y = -0.025;
+    crown.add(lowerRim);
+
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const cx = Math.cos(a) * 0.15;
+      const cz = Math.sin(a) * 0.15;
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.03, i % 2 === 0 ? 0.115 : 0.085, 6), goldMat);
+      spire.position.set(cx, i % 2 === 0 ? 0.075 : 0.062, cz);
+      crown.add(spire);
+      const pearlTip = new THREE.Mesh(sphere(0.015, 8, 6), goldMat);
+      pearlTip.position.set(cx, i % 2 === 0 ? 0.135 : 0.105, cz);
+      crown.add(pearlTip);
+      const gem = new THREE.Mesh(sphere(0.016, 8, 6), i % 2 === 0 ? rubyMat : sapphireMat);
+      gem.position.set(Math.cos(a) * 0.158, 0, Math.sin(a) * 0.158);
+      crown.add(gem);
+    }
+    crown.position.set(0, 0.165, -0.028);
+    crown.rotation.x = -0.08;
+    head.add(crown);
+    props.crown = crown;
+
     const staff = new THREE.Group();
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 1.15, 8), mk(0x4a2f18, 0.7));
     rod.position.y = -0.1;
@@ -465,8 +768,8 @@ export function buildCharacter(def: CharacterDef): Rig {
     const orb = new THREE.Mesh(sphere(0.09, 12, 10), glow(0xb388ff));
     orb.position.y = 0.52;
     staff.add(orb);
-    staff.position.set(0, -0.265, 0.04);
-    armL.elbow.add(staff);
+    staff.position.set(0, -0.03, 0.04);
+    armL.hand.add(staff);
     staff.visible = false;
     props.staff = staff;
   }
@@ -476,16 +779,29 @@ export function buildCharacter(def: CharacterDef): Rig {
     root,
     body,
     hips,
+    waist,
     torso,
+    neck,
     head,
     armL: armL.shoulder,
     armR: armR.shoulder,
     elbowL: armL.elbow,
     elbowR: armR.elbow,
+    handL: armL.hand,
+    handR: armR.hand,
     legL: legL.hip,
     legR: legR.hip,
     kneeL: legL.knee,
     kneeR: legR.knee,
+    footL: legL.foot,
+    footR: legR.foot,
+    browL,
+    browR,
+    mouthObj,
+    shadow,
+    cloth,
+    clothLagX: 0,
+    clothLagY: 0,
     mats,
     props,
     def,
@@ -493,14 +809,14 @@ export function buildCharacter(def: CharacterDef): Rig {
   };
 }
 
-function metalMatLike(mk: (c: number, r?: number, m?: number) => THREE.MeshStandardMaterial): THREE.Material {
-  return mk(0x8f959c, 0.35, 0.75);
-}
-
 type Pose = {
   hipY: number;
+  hipX: number;
   bodyX: number;
   bodyZ: number;
+  waistX: number;
+  waistY: number;
+  waistZ: number;
   torsoX: number;
   torsoY: number;
   torsoZ: number;
@@ -519,12 +835,15 @@ type Pose = {
   legRX: number;
   kneeL: number;
   kneeR: number;
+  footL: number;
+  footR: number;
   hop: number;
 };
 
 /**
- * Procedural pose animation. Every state writes a target pose and the rig
- * eases toward it, which gives cross-fade style blending between states.
+ * Professional multi-phase procedural skeletal animation + secondary cloth physics.
+ * Drives weight shift, hip/waist/torso counter-rotation, supporting-leg balance,
+ * attack windup/active/follow-through, directional hit reactions, knockdown & getup.
  */
 export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void {
   const bob = f.def.style.bob;
@@ -532,208 +851,488 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
   const anim = time;
 
   const pose: Pose = {
-    hipY: 0.95,
+    hipY: 0.94,
+    hipX: 0,
     bodyX: 0,
     bodyZ: 0,
-    torsoX: 0.03,
+    waistX: 0,
+    waistY: 0,
+    waistZ: 0,
+    torsoX: 0.05,
     torsoY: 0,
     torsoZ: 0,
     headX: 0,
     headY: 0,
     headZ: 0,
-    armLX: 0.04,
-    armLZ: -0.18,
+    armLX: -0.35,
+    armLZ: -0.24,
     armLY: 0,
-    elbowL: -0.38,
-    armRX: 0.04,
-    armRZ: 0.18,
+    elbowL: -1.15,
+    armRX: -0.45,
+    armRZ: 0.24,
     armRY: 0,
-    elbowR: -0.38,
-    legLX: 0.03,
-    legRX: -0.03,
-    kneeL: 0.05,
-    kneeR: 0.05,
+    elbowR: -1.25,
+    legLX: -0.14,
+    legRX: 0.16,
+    kneeL: 0.22,
+    kneeR: 0.18,
+    footL: -0.06,
+    footR: 0.04,
     hop: 0,
   };
 
+  let shoutOpen = false;
+
   switch (f.state) {
     case 'idle': {
-      const b = Math.sin(anim * 2.35);
-      const b2 = Math.sin(anim * 1.15);
-      pose.hipY = 0.95 + b * 0.013 * bob;
-      pose.torsoX = 0.03 + b * 0.022;
-      pose.torsoY = b2 * 0.13 * sway;
-      pose.torsoZ = b * 0.02;
-      pose.headY = -pose.torsoY * 0.55;
-      pose.headZ = b * 0.02;
-      pose.armLX = 0.05 + b * 0.07;
-      pose.armRX = 0.05 - b * 0.07;
-      pose.elbowL = -0.42;
-      pose.elbowR = -0.42;
-      break;
-    }
-    case 'walk': {
-      const ph = anim * 8.6;
-      const s = Math.sin(ph);
-      pose.legLX = s * 0.58;
-      pose.legRX = -s * 0.58;
-      pose.kneeL = Math.max(0, -s) * 0.95 + 0.08;
-      pose.kneeR = Math.max(0, s) * 0.95 + 0.08;
-      pose.armLX = -s * 0.5;
-      pose.armRX = s * 0.5;
-      pose.elbowL = -0.5;
-      pose.elbowR = -0.5;
-      pose.hipY = 0.95 + Math.abs(Math.cos(ph)) * 0.022;
-      pose.torsoY = s * 0.1 * sway;
-      pose.torsoX = 0.06;
-      break;
-    }
-    case 'jump': {
-      pose.legLX = -0.65;
-      pose.kneeL = 1.05;
-      pose.legRX = -0.22;
-      pose.kneeR = 0.55;
-      pose.armLX = -1.05;
-      pose.armRX = -1.0;
-      pose.armLZ = -0.55;
-      pose.armRZ = 0.55;
-      pose.elbowL = -0.5;
-      pose.elbowR = -0.5;
-      pose.torsoX = 0.08;
-      break;
-    }
-    case 'attack': {
-      const a = f.attack;
-      if (!a) break;
-      const inActive = f.t >= a.startup && f.t <= a.startup + a.active;
-      const wind = Math.min(1, f.t / Math.max(0.001, a.startup));
-      if (a.type === 'punch') {
-        pose.armRX = f.t < a.startup ? -0.55 * wind - 0.2 : inActive ? -1.58 : -1.0;
-        pose.elbowR = f.t < a.startup ? -1.45 : -0.06;
-        pose.armRZ = 0.1;
-        pose.torsoY = -0.34;
-        pose.torsoX = 0.06;
-        pose.armLX = 0.5;
-        pose.elbowL = -0.95;
-        pose.legLX = 0.18;
-        pose.legRX = -0.12;
-        pose.kneeL = 0.18;
-        pose.kneeR = 0.12;
+      const b = Math.sin(anim * 3.1);
+      const b2 = Math.sin(anim * 1.55);
+      pose.hipY = 0.92 + b * 0.015 * bob;
+      pose.kneeL = 0.26 - b * 0.04;
+      pose.kneeR = 0.24 - b * 0.04;
+
+      if (f.def.id === 'roy') {
+        // Boxer's bounce
+        pose.waistY = -0.22 + b2 * 0.08 * sway;
+        pose.torsoX = 0.08 + b * 0.025;
+        pose.armLX = -0.85 + b * 0.08;
+        pose.elbowL = -1.45;
+        pose.armRX = -0.92 - b * 0.08;
+        pose.elbowR = -1.55;
+        pose.legLX = -0.22;
+        pose.legRX = 0.24;
+      } else if (f.def.id === 'rajan') {
+        // Betsy: composed martial teacher stance
+        pose.waistY = -0.18;
+        pose.torsoX = 0.03 + b * 0.015;
+        pose.armLX = -0.75;
+        pose.elbowL = -1.35;
+        pose.armRX = -0.45 + b * 0.05;
+        pose.elbowR = -1.15;
+      } else if (f.def.id === 'sunitha') {
+        // Aggressive forward-leaning brawler
+        pose.torsoX = 0.14 + b * 0.03;
+        pose.waistY = 0.12 * b2;
+        pose.armLX = -1.02 + b * 0.1;
+        pose.armRX = -1.02 - b * 0.1;
+        pose.elbowL = -1.5;
+        pose.elbowR = -1.5;
+        pose.legLX = -0.28;
+        pose.legRX = 0.28;
+        pose.kneeL = 0.36;
+        pose.kneeR = 0.32;
+      } else if (f.def.id === 'valli') {
+        // Neethu: nimble kickboxing rhythm
+        pose.hipY = 0.92 + Math.abs(Math.sin(anim * 4.4)) * 0.028;
+        pose.waistY = -0.32;
+        pose.armLX = -0.72;
+        pose.armRX = -0.82;
+        pose.elbowL = -1.25;
+        pose.elbowR = -1.35;
+        pose.legLX = -0.24;
+        pose.legRX = 0.26;
       } else {
-        pose.legRX = f.t < a.startup ? -0.45 : inActive ? -1.5 : -0.75;
-        pose.kneeR = f.t < a.startup ? 1.0 : 0.12;
-        pose.legLX = 0.12;
-        pose.kneeL = 0.12;
-        pose.torsoX = -0.24;
-        pose.torsoY = 0.18;
-        pose.armLX = 0.7;
-        pose.armRX = -0.85;
-        pose.elbowL = -0.85;
-        pose.elbowR = -0.85;
-        pose.armLZ = -0.4;
-        pose.armRZ = 0.4;
-        pose.hipY = 0.95 + (inActive ? 0.04 : 0.0);
+        // King Swami: imposing heavy boss stance
+        pose.hipY = 0.94 + b * 0.01;
+        pose.torsoX = 0.02 + b * 0.015;
+        pose.waistY = -0.14;
+        pose.armLX = -0.55;
+        pose.armLZ = -0.34;
+        pose.elbowL = -1.15;
+        pose.armRX = 0.08 + b * 0.04;
+        pose.armRZ = 0.28;
+        pose.elbowR = -0.65;
+        pose.legLX = -0.2;
+        pose.legRX = 0.2;
+      }
+      pose.headY = -(pose.waistY + pose.torsoY) * 0.55;
+      break;
+    }
+
+    case 'walk':
+    case 'run': {
+      const running = f.state === 'run';
+      const forward = f.moveVel * f.facing >= -0.05;
+      const spd = running ? 13.5 : 9.2;
+      const ph = anim * spd * (forward ? 1 : -0.85);
+      const s = Math.sin(ph);
+      const c = Math.cos(ph);
+      const stride = running ? 0.82 : 0.54;
+      pose.legLX = s * stride;
+      pose.legRX = -s * stride;
+      pose.kneeL = Math.max(0, -s) * (running ? 1.25 : 0.92) + 0.14;
+      pose.kneeR = Math.max(0, s) * (running ? 1.25 : 0.92) + 0.14;
+      pose.footL = -s * 0.24;
+      pose.footR = s * 0.24;
+      pose.hipY = (running ? 0.89 : 0.92) + Math.abs(c) * (running ? 0.045 : 0.025);
+      pose.waistY = s * (running ? 0.24 : 0.12);
+      pose.torsoX = running ? 0.26 : forward ? 0.1 : -0.05;
+      if (running || forward) {
+        pose.armLX = -s * (running ? 0.95 : 0.55) - 0.35;
+        pose.armRX = s * (running ? 0.95 : 0.55) - 0.35;
+        pose.elbowL = running ? -1.45 : -1.05;
+        pose.elbowR = running ? -1.45 : -1.05;
+      } else {
+        // Backing up defensively with hands up
+        pose.armLX = -0.95;
+        pose.armRX = -0.9;
+        pose.elbowL = -1.48;
+        pose.elbowR = -1.48;
       }
       break;
     }
+
+    case 'jump': {
+      const rising = f.vy > 0;
+      pose.hipY = 0.9;
+      pose.legLX = rising ? -0.78 : -0.35;
+      pose.kneeL = rising ? 1.28 : 0.62;
+      pose.legRX = rising ? -0.25 : 0.15;
+      pose.kneeR = rising ? 0.65 : 0.35;
+      pose.footL = rising ? 0.35 : -0.25;
+      pose.footR = rising ? 0.25 : -0.2;
+      pose.armLX = rising ? -1.25 : -0.8;
+      pose.armRX = rising ? -1.2 : -0.8;
+      pose.armLZ = -0.52;
+      pose.armRZ = 0.52;
+      pose.elbowL = -0.95;
+      pose.elbowR = -0.95;
+      pose.torsoX = rising ? 0.1 : 0.18;
+      break;
+    }
+
+    case 'land': {
+      const p = 1 - Math.min(1, f.t / 0.11);
+      pose.hipY = 0.94 - 0.18 * p;
+      pose.torsoX = 0.24 * p;
+      pose.kneeL = 0.22 + 0.62 * p;
+      pose.kneeR = 0.2 + 0.62 * p;
+      pose.legLX = -0.32 * p;
+      pose.legRX = 0.18 * p;
+      pose.armLX = -0.45 + 0.3 * p;
+      pose.armRX = -0.45 + 0.3 * p;
+      pose.armLZ = -0.45 * p - 0.2;
+      pose.armRZ = 0.45 * p + 0.2;
+      break;
+    }
+
+    case 'attack': {
+      const a = f.attack;
+      if (!a) break;
+      const activeEnd = a.startup + a.active;
+      const total = activeEnd + a.recovery;
+      const windP = Math.min(1, f.t / Math.max(0.001, a.startup));
+      const recP = f.t > activeEnd ? Math.min(1, (f.t - activeEnd) / Math.max(0.001, a.recovery)) : 0;
+
+      if (a.type === 'punch') {
+        const useLeft = f.comboCount % 2 === 1;
+        const sgn = useLeft ? -1 : 1;
+        if (f.t < a.startup) {
+          // Windup: coil hips & shoulder back, load rear knee
+          pose.hipY = 0.9 - 0.04 * windP;
+          pose.waistY = 0.32 * sgn * windP;
+          pose.torsoY = 0.18 * sgn * windP;
+          pose.torsoX = 0.06;
+          if (useLeft) {
+            pose.armLX = 0.35 * windP;
+            pose.elbowL = -1.65;
+            pose.armRX = -1.0;
+            pose.elbowR = -1.4;
+          } else {
+            pose.armRX = 0.35 * windP;
+            pose.elbowR = -1.65;
+            pose.armLX = -1.0;
+            pose.elbowL = -1.4;
+          }
+          pose.legLX = -0.22;
+          pose.legRX = 0.26;
+          pose.kneeL = 0.32;
+          pose.kneeR = 0.35;
+        } else if (f.t <= activeEnd) {
+          // Explosive strike: snap hips & shoulder forward, extend arm, plant front foot
+          pose.hipY = 0.89;
+          pose.hipX = 0.06;
+          pose.waistY = -0.42 * sgn;
+          pose.torsoY = -0.32 * sgn;
+          pose.torsoX = 0.16;
+          pose.headY = 0.55 * sgn;
+          if (useLeft) {
+            pose.armLX = -1.62;
+            pose.armLZ = 0.12;
+            pose.elbowL = -0.05;
+            pose.armRX = -0.85;
+            pose.elbowR = -1.55;
+          } else {
+            pose.armRX = -1.62;
+            pose.armRZ = -0.12;
+            pose.elbowR = -0.05;
+            pose.armLX = -0.85;
+            pose.elbowL = -1.55;
+          }
+          pose.legLX = -0.36;
+          pose.kneeL = 0.45;
+          pose.legRX = 0.34;
+          pose.kneeR = 0.2;
+          pose.footR = 0.22;
+        } else {
+          // Follow-through -> retract cleanly to guard
+          const easeBack = 1 - recP;
+          pose.hipY = 0.91;
+          pose.waistY = -0.35 * sgn * easeBack;
+          pose.torsoY = -0.25 * sgn * easeBack;
+          pose.torsoX = 0.14 * easeBack + 0.05;
+          pose.headY = 0.4 * sgn * easeBack;
+          if (useLeft) {
+            pose.armLX = -1.55 * easeBack - 0.55 * recP;
+            pose.elbowL = -0.1 * easeBack - 1.25 * recP;
+          } else {
+            pose.armRX = -1.55 * easeBack - 0.55 * recP;
+            pose.elbowR = -0.1 * easeBack - 1.25 * recP;
+          }
+          pose.legLX = -0.26;
+          pose.legRX = 0.24;
+        }
+      } else {
+        // Multi-phase Kick: weight transfer onto planted left leg -> chamber -> snap extension -> retract
+        if (f.t < a.startup) {
+          // Weight shift + high knee chamber
+          pose.hipY = 0.93;
+          pose.hipX = -0.05 * windP;
+          pose.legLX = 0.06;
+          pose.kneeL = 0.22;
+          pose.legRX = -1.18 * windP;
+          pose.kneeR = 1.68 * windP;
+          pose.footR = 0.35 * windP;
+          pose.waistY = -0.25 * windP;
+          pose.torsoX = -0.12 * windP;
+          pose.torsoZ = -0.14 * windP;
+          pose.armLX = -0.7;
+          pose.armRX = -0.9;
+          pose.elbowL = -1.35;
+          pose.elbowR = -1.4;
+        } else if (f.t <= activeEnd) {
+          // Full snap extension + counter-lean torso balance
+          pose.hipY = 0.95;
+          pose.hipX = -0.06;
+          pose.legLX = 0.08;
+          pose.kneeL = 0.18;
+          pose.footL = -0.12;
+          pose.legRX = -1.58;
+          pose.kneeR = 0.06;
+          pose.footR = 0.4;
+          pose.waistY = 0.36;
+          pose.torsoY = 0.24;
+          pose.torsoX = -0.34;
+          pose.torsoZ = -0.22;
+          pose.headY = -0.45;
+          pose.headX = 0.18;
+          pose.armLX = 0.45;
+          pose.armLZ = -0.55;
+          pose.armRX = -1.15;
+          pose.armRZ = 0.55;
+          pose.elbowL = -0.8;
+          pose.elbowR = -0.95;
+        } else {
+          // Controlled retract & plant foot
+          const easeBack = Math.max(0, 1 - Math.min(1, (f.t - activeEnd) / Math.max(0.01, total - activeEnd)));
+          pose.hipY = 0.93;
+          pose.legRX = -1.3 * easeBack;
+          pose.kneeR = 1.25 * Math.sin(easeBack * Math.PI);
+          pose.torsoX = -0.28 * easeBack;
+          pose.torsoZ = -0.15 * easeBack;
+          pose.waistY = 0.28 * easeBack;
+          pose.legLX = 0.06;
+          pose.kneeL = 0.2;
+        }
+      }
+      break;
+    }
+
     case 'block': {
-      pose.armRX = -1.12;
-      pose.armRZ = -0.32;
-      pose.elbowR = -1.55;
-      pose.armLX = -1.0;
-      pose.armLZ = 0.28;
-      pose.elbowL = -1.6;
-      pose.torsoX = 0.12;
-      pose.hipY = 0.92;
-      pose.legLX = 0.14;
-      pose.legRX = -0.14;
+      pose.armRX = -1.18;
+      pose.armRZ = -0.36;
+      pose.elbowR = -1.65;
+      pose.armLX = -1.08;
+      pose.armLZ = 0.34;
+      pose.elbowL = -1.68;
+      pose.torsoX = 0.14;
+      pose.waistY = -0.15;
+      pose.hipY = 0.89;
+      pose.legLX = -0.22;
+      pose.legRX = 0.24;
+      pose.kneeL = 0.32;
+      pose.kneeR = 0.32;
+      break;
+    }
+
+    case 'dodge': {
+      const w = Math.sin(Math.min(1, f.t / 0.36) * Math.PI);
+      pose.hipY = 0.92 - 0.18 * w;
+      pose.torsoX = -0.42 * w;
+      pose.waistY = -0.45 * w;
+      pose.bodyZ = 0.22 * w;
+      pose.armLX = 0.55;
+      pose.armRX = 0.45;
+      pose.kneeL = 0.48 * w + 0.15;
+      pose.kneeR = 0.38 * w + 0.15;
+      pose.legLX = -0.28 * w;
+      pose.legRX = 0.3 * w;
+      break;
+    }
+
+    case 'hit': {
+      const w = Math.sin(Math.min(1, f.t / Math.max(0.12, f.stun + 0.05)) * Math.PI * 0.85);
+      const isHeavy = f.hitKind === 'heavy' || f.hitKind === 'super';
+      const relDir = f.hitDir * f.facing; // -1 when hit from front
+      if (isHeavy) {
+        // Heavy kick/impact: deep torso fold + arm fling + head snap + stagger step
+        pose.hipY = 0.87;
+        pose.bodyX = 0.18 * w * relDir;
+        pose.torsoX = -0.48 * w;
+        pose.waistY = 0.38 * w;
+        pose.headX = -0.44 * w;
+        pose.armLX = 0.9;
+        pose.armRX = 0.85;
+        pose.armLZ = -0.65;
+        pose.armRZ = 0.65;
+        pose.elbowL = -0.35;
+        pose.elbowR = -0.4;
+        pose.legLX = -0.35 * w;
+        pose.legRX = 0.28 * w;
+        pose.kneeL = 0.38;
+      } else {
+        // Light punch: quick head snap & upper shoulder twist
+        pose.hipY = 0.91;
+        pose.torsoX = -0.26 * w;
+        pose.torsoY = 0.32 * w;
+        pose.headX = -0.36 * w;
+        pose.headY = 0.25 * w;
+        pose.armLX = -0.4;
+        pose.armRX = 0.35;
+        pose.elbowL = -1.0;
+        pose.elbowR = -0.8;
+      }
+      shoutOpen = w > 0.45;
+      break;
+    }
+
+    case 'knockdown': {
+      // Airborne launch -> mat impact -> flat recovery lie
+      const airP = Math.min(1, f.t / 0.38);
+      if (!f.kdGrounded && f.y > 0.08) {
+        pose.bodyX = -1.35 * airP;
+        pose.bodyZ = 0.14 * airP;
+        pose.hipY = 0.86;
+        pose.armLX = 0.7;
+        pose.armRX = 0.55;
+        pose.armLZ = -0.8;
+        pose.armRZ = 0.8;
+        pose.legLX = -0.45;
+        pose.kneeL = 0.65;
+        pose.legRX = -0.25;
+        pose.kneeR = 0.4;
+      } else {
+        pose.bodyX = -1.52;
+        pose.bodyZ = 0.1;
+        pose.hipY = 0.24;
+        pose.torsoX = 0.05;
+        pose.armLX = 0.35;
+        pose.armRX = 0.22;
+        pose.armLZ = -0.75;
+        pose.armRZ = 0.75;
+        pose.elbowL = -0.3;
+        pose.elbowR = -0.3;
+        pose.legLX = -0.05;
+        pose.legRX = 0.08;
+        pose.kneeL = 0.12;
+        pose.kneeR = 0.18;
+      }
+      break;
+    }
+
+    case 'getup': {
+      // Push up smoothly from the mat back to fighting stance
+      const p = Math.min(1, f.t / 0.42);
+      if (p < 0.55) {
+        const p1 = p / 0.55;
+        pose.bodyX = THREE.MathUtils.lerp(-1.52, -0.45, p1);
+        pose.hipY = THREE.MathUtils.lerp(0.24, 0.72, p1);
+        pose.torsoX = 0.45 * p1;
+        pose.armLX = -0.85;
+        pose.armRX = -0.85;
+        pose.elbowL = -0.4;
+        pose.elbowR = -0.4;
+        pose.kneeL = 1.1 * p1;
+        pose.kneeR = 0.8 * p1;
+      } else {
+        const p2 = (p - 0.55) / 0.45;
+        pose.bodyX = THREE.MathUtils.lerp(-0.45, 0, p2);
+        pose.hipY = THREE.MathUtils.lerp(0.72, 0.94, p2);
+        pose.torsoX = THREE.MathUtils.lerp(0.45, 0.05, p2);
+        pose.kneeL = THREE.MathUtils.lerp(1.1, 0.22, p2);
+        pose.kneeR = THREE.MathUtils.lerp(0.8, 0.18, p2);
+      }
+      break;
+    }
+
+    case 'stunned': {
+      const w = Math.sin(anim * 27) * 0.14;
+      pose.torsoZ = w;
+      pose.waistZ = -w * 0.5;
+      pose.headZ = -w * 1.5;
+      pose.headY = Math.sin(anim * 19) * 0.25;
+      pose.armLX = 0.32;
+      pose.armRX = 0.22;
+      pose.elbowL = -0.25;
+      pose.elbowR = -0.25;
+      pose.hipY = 0.91;
       pose.kneeL = 0.22;
       pose.kneeR = 0.22;
       break;
     }
-    case 'hit': {
-      const w = Math.min(1, f.t / 0.1);
-      pose.torsoX = -0.32 * w;
-      pose.headX = -0.3 * w;
-      pose.armLX = 0.75;
-      pose.armRX = 0.7;
-      pose.armLZ = -0.5;
-      pose.armRZ = 0.5;
-      pose.elbowL = -0.35;
-      pose.elbowR = -0.4;
-      pose.bodyX = 0.12 * w;
-      break;
-    }
-    case 'stunned': {
-      const w = Math.sin(anim * 27) * 0.13;
-      pose.torsoZ = w;
-      pose.headZ = -w * 1.5;
-      pose.headY = Math.sin(anim * 19) * 0.22;
-      pose.armLX = 0.32;
-      pose.armRX = 0.22;
-      pose.elbowL = -0.2;
-      pose.elbowR = -0.2;
-      pose.hipY = 0.93;
-      pose.kneeL = 0.12;
-      pose.kneeR = 0.12;
-      break;
-    }
-    case 'dodge': {
-      const w = Math.sin(Math.min(1, f.t / 0.34) * Math.PI);
-      pose.torsoX = -0.42 * w;
-      pose.bodyZ = 0.2 * w;
-      pose.armLX = 0.55;
-      pose.armRX = 0.45;
-      pose.kneeL = 0.3 + 0.2 * w;
-      pose.kneeR = 0.1;
-      break;
-    }
+
     case 'super': {
       const pw = f.def.power;
       const st = f.superTime;
+      shoutOpen = true;
       switch (pw.kind) {
         case 'smash': {
           if (st < pw.windup * 0.45) {
-            pose.hipY = 0.8;
-            pose.kneeL = 0.75;
-            pose.kneeR = 0.75;
-            pose.armRX = 0.9;
-            pose.armLX = 0.9;
-            pose.elbowR = -1.45;
-            pose.elbowL = -1.45;
-            pose.torsoX = 0.2;
+            pose.hipY = 0.78;
+            pose.kneeL = 0.78;
+            pose.kneeR = 0.78;
+            pose.armRX = -2.6;
+            pose.armLX = -0.6;
+            pose.elbowR = -0.35;
+            pose.torsoX = -0.15;
           } else {
             const t = Math.min(1, (st - pw.windup * 0.45) / (pw.windup * 0.55));
-            pose.hop = Math.sin(t * Math.PI) * 0.55;
-            pose.armRX = -2.85;
-            pose.armLX = -0.6;
+            pose.hop = Math.sin(t * Math.PI) * 0.65;
+            pose.armRX = -2.9;
             pose.elbowR = -0.1;
-            pose.torsoX = -0.16;
+            pose.torsoX = -0.18;
             pose.legLX = -0.5;
-            pose.legRX = -0.3;
-            pose.kneeL = 0.8;
-            pose.kneeR = 0.5;
+            pose.kneeL = 0.85;
           }
           if (st > pw.windup) {
-            pose.hop = Math.max(0, 0.55 - (st - pw.windup) * 2.2);
-            pose.armRX = 0.5;
-            pose.torsoX = 0.36;
-            pose.kneeL = 0.35;
-            pose.kneeR = 0.35;
-            pose.hipY = 0.87;
+            pose.hop = Math.max(0, 0.65 - (st - pw.windup) * 2.5);
+            pose.armRX = 0.45;
+            pose.torsoX = 0.42;
+            pose.kneeL = 0.42;
+            pose.kneeR = 0.42;
+            pose.hipY = 0.84;
           }
           break;
         }
         case 'shock': {
-          pose.armLX = -1.35 - Math.sin(anim * 34) * 0.12;
-          pose.armLZ = -0.95;
-          pose.elbowL = -0.18;
-          pose.armRX = -1.35 + Math.sin(anim * 34) * 0.12;
-          pose.armRZ = 0.95;
-          pose.elbowR = -0.18;
+          pose.armLX = -1.45 - Math.sin(anim * 34) * 0.12;
+          pose.armLZ = -0.9;
+          pose.elbowL = -0.15;
+          pose.armRX = -1.45 + Math.sin(anim * 34) * 0.12;
+          pose.armRZ = 0.9;
+          pose.elbowR = -0.15;
           pose.torsoX = -0.14;
           pose.headX = -0.18;
-          pose.torsoZ = Math.sin(anim * 42) * 0.04;
           break;
         }
         case 'rage': {
@@ -746,9 +1345,6 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
           pose.torsoX = -0.26;
           pose.headX = -0.34;
           pose.torsoZ = Math.sin(anim * 38) * 0.07;
-          pose.hipY = 0.97 + Math.abs(Math.sin(anim * 21)) * 0.035;
-          pose.kneeL = 0.18;
-          pose.kneeR = 0.18;
           break;
         }
         case 'phone': {
@@ -758,17 +1354,11 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
             pose.elbowR = -1.65;
             pose.headY = -0.22;
             pose.torsoY = 0.16;
-            pose.armLX = 0.2;
-            pose.elbowL = -0.9;
           } else {
             pose.armRX = -1.72;
             pose.elbowR = -0.05;
             pose.torsoY = -0.44;
-            pose.armLX = 0.45;
-            pose.hipY = 0.9;
-            pose.legLX = 0.2;
-            pose.legRX = -0.15;
-            pose.kneeL = 0.24;
+            pose.hipY = 0.88;
           }
           break;
         }
@@ -780,103 +1370,86 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
           pose.armRZ = 0.75;
           pose.elbowL = -0.5;
           pose.elbowR = -0.5;
-          pose.torsoX = -0.1;
           pose.headZ = s * 0.2;
-          pose.headX = -0.12;
-          pose.hipY = 0.96 + Math.sin(anim * 3) * 0.012;
           break;
         }
       }
       break;
     }
+
     case 'ko': {
-      const t = Math.min(1, f.t / 0.5);
-      pose.bodyX = -1.4 * t;
+      const t = Math.min(1, f.t / 0.45);
+      pose.bodyX = -1.52 * t;
       pose.bodyZ = 0.12 * t;
-      pose.hipY = 0.95 - 0.5 * t;
+      pose.hipY = 0.94 - 0.7 * t;
       pose.armLX = 0.5;
       pose.armRX = 0.25;
       pose.armLZ = -0.85;
       pose.armRZ = 0.85;
       pose.elbowL = -0.25;
       pose.elbowR = -0.3;
-      pose.legLX = -0.3;
-      pose.legRX = -0.55;
-      pose.kneeL = 0.45;
-      pose.kneeR = 0.7;
+      pose.legLX = -0.15;
+      pose.legRX = 0.12;
+      pose.kneeL = 0.2;
+      pose.kneeR = 0.25;
       break;
     }
+
     case 'victory': {
       const b = Math.sin(anim * 6.2);
-      pose.hop = Math.abs(Math.sin(anim * 4.6)) * 0.16;
-      pose.armLX = -2.6 + b * 0.18;
-      pose.armRX = -2.6 - b * 0.18;
-      pose.armLZ = -0.5;
-      pose.armRZ = 0.5;
-      pose.elbowL = -0.3;
-      pose.elbowR = -0.3;
-      pose.torsoX = -0.08;
-      pose.headX = -0.16;
-      pose.legLX = -0.14;
-      pose.legRX = 0.14;
-      pose.kneeL = 0.2;
-      pose.kneeR = 0.2;
-      // signature win poses
       if (f.def.id === 'roy') {
-        pose.hop = Math.abs(Math.sin(anim * 5.5)) * 0.26;
-        pose.armLX = -2.95 + b * 0.2;
-        pose.armRX = -2.95 - b * 0.2;
-        pose.elbowL = -0.15;
-        pose.elbowR = -0.15;
-        pose.headX = -0.24;
-      } else if (f.def.id === 'rajan') {
-        pose.hop = 0;
-        pose.armRX = -1.95;
-        pose.armRZ = -0.35;
-        pose.elbowR = -2.1;
-        pose.armLX = 0.5;
-        pose.armLZ = -0.55;
-        pose.elbowL = -1.3;
-        pose.headX = -0.05;
-      } else if (f.def.id === 'sunitha') {
-        pose.armLX = -1.95;
-        pose.armRX = -1.95;
-        pose.armLZ = -1.2;
-        pose.armRZ = 1.2;
+        pose.hop = Math.abs(Math.sin(anim * 5.2)) * 0.24;
+        pose.armLX = -2.85 + b * 0.18;
+        pose.armRX = -2.85 - b * 0.18;
         pose.elbowL = -0.2;
         pose.elbowR = -0.2;
-        pose.torsoX = -0.22;
-        pose.headX = -0.28;
+        pose.headX = -0.22;
+      } else if (f.def.id === 'rajan') {
+        pose.armRX = -1.85;
+        pose.armRZ = -0.3;
+        pose.elbowR = -2.0;
+        pose.armLX = 0.35;
+        pose.elbowL = -1.1;
+        pose.waistY = -0.15;
+      } else if (f.def.id === 'sunitha') {
+        pose.armLX = -2.05;
+        pose.armRX = -2.05;
+        pose.armLZ = -1.15;
+        pose.armRZ = 1.15;
+        pose.elbowL = -0.2;
+        pose.elbowR = -0.2;
+        pose.torsoX = -0.2;
       } else if (f.def.id === 'valli') {
-        pose.hop = 0;
         pose.armRX = -2.35;
         pose.armRZ = 0.5;
         pose.elbowR = -1.6;
         pose.armLX = 0.35;
-        pose.elbowL = -0.4;
+        pose.elbowL = -0.5;
         pose.headY = -0.18;
       } else {
-        pose.armLX = -2.4;
-        pose.armRX = -2.4;
+        pose.armLX = -2.3;
+        pose.armRX = -2.3;
         pose.armLZ = -0.7;
         pose.armRZ = 0.7;
         pose.elbowL = -0.4;
         pose.elbowR = -0.4;
-        pose.torsoX = -0.12;
-        pose.headZ = Math.sin(anim * 1.5) * 0.12;
+        pose.headZ = Math.sin(anim * 1.5) * 0.1;
       }
       break;
     }
   }
 
-  // ease every joint toward the target pose
-  const k = Math.min(1, 1 - Math.exp(-17 * dt));
+  // Smooth joint interpolation (blending across all states)
+  const k = Math.min(1, 1 - Math.exp(-19 * dt));
   const ease = (obj: { rotation: THREE.Euler }, axis: 'x' | 'y' | 'z', target: number): void => {
     obj.rotation[axis] += (target - obj.rotation[axis]) * k;
   };
 
   ease(rig.body, 'x', pose.bodyX);
   ease(rig.body, 'z', pose.bodyZ);
+  ease(rig.waist, 'x', pose.waistX);
+  ease(rig.waist, 'y', pose.waistY);
+  ease(rig.waist, 'z', pose.waistZ);
   ease(rig.torso, 'x', pose.torsoX);
   ease(rig.torso, 'y', pose.torsoY);
   ease(rig.torso, 'z', pose.torsoZ);
@@ -895,20 +1468,65 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
   ease(rig.legR, 'x', pose.legRX);
   ease(rig.kneeL, 'x', pose.kneeL);
   ease(rig.kneeR, 'x', pose.kneeR);
+  ease(rig.footL, 'x', pose.footL);
+  ease(rig.footR, 'x', pose.footR);
   rig.hips.position.y += (pose.hipY - rig.hips.position.y) * k;
+  rig.hips.position.x += (pose.hipX - rig.hips.position.x) * k;
 
   rig.hop += (pose.hop - rig.hop) * k;
-  // +0.1 sits the rig on top of the ring mat surface
   rig.root.position.y = f.y + rig.hop + 0.1;
 
-  // Turn toward the opponent, but keep a three-quarter view so the faces stay
-  // readable from the fight camera (fighters are never shown in pure profile).
+  // Keep ground shadow pinned to ring mat & scale inversely with jump height
+  rig.shadow.position.y = -f.y - rig.hop - 0.082;
+  const shadowScale = Math.max(0.45, 1 - f.y * 0.25);
+  rig.shadow.scale.set(shadowScale, shadowScale, 1);
+  (rig.shadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0.25, 0.85 - f.y * 0.22);
+
+  // Secondary cloth & hair physics (clamped so fabrics never clip into body/thighs!)
+  const velX = (f.moveVel + f.vx) * f.facing;
+  const targetLagX = THREE.MathUtils.clamp(-velX * 0.09, -0.35, 0.42);
+  const targetLagY = THREE.MathUtils.clamp(-f.vy * 0.045, -0.25, 0.35);
+  const ck = Math.min(1, 1 - Math.exp(-10 * dt));
+  rig.clothLagX += (targetLagX - rig.clothLagX) * ck;
+  rig.clothLagY += (targetLagY - rig.clothLagY) * ck;
+
+  const legKickForward = Math.max(0, -rig.legL.rotation.x, -rig.legR.rotation.x);
+  if (rig.cloth.pleats) {
+    // Saree pleats lift slightly forward on kicks/strides so legs never clip through!
+    rig.cloth.pleats.rotation.x = THREE.MathUtils.clamp(-legKickForward * 0.52 - Math.max(0, rig.clothLagX) * 0.2, -0.68, 0.18);
+    rig.cloth.pleats.rotation.z = rig.waist.rotation.y * 0.3;
+  }
+  if (rig.cloth.pallu) {
+    rig.cloth.pallu.rotation.x = THREE.MathUtils.clamp(0.14 + Math.max(0, -rig.clothLagX) * 0.75 + Math.abs(rig.clothLagY) * 0.5, 0.08, 0.72);
+    rig.cloth.pallu.rotation.z = -0.08 + Math.sin(anim * 4.5) * 0.04;
+  }
+  if (rig.cloth.dupattaL) {
+    rig.cloth.dupattaL.rotation.x = THREE.MathUtils.clamp(0.14 + Math.max(0, -rig.clothLagX) * 0.85 + Math.abs(rig.clothLagY) * 0.55, 0.06, 0.78);
+    rig.cloth.dupattaL.rotation.z = Math.sin(anim * 4.2) * 0.05;
+  }
+  if (rig.cloth.dupattaR) {
+    rig.cloth.dupattaR.rotation.x = THREE.MathUtils.clamp(0.14 + Math.max(0, -rig.clothLagX) * 0.85 + Math.abs(rig.clothLagY) * 0.55, 0.06, 0.78);
+    rig.cloth.dupattaR.rotation.z = -Math.sin(anim * 4.2) * 0.05;
+  }
+  if (rig.cloth.kurtaSkirt) {
+    rig.cloth.kurtaSkirt.rotation.x = THREE.MathUtils.clamp(-legKickForward * 0.35 + rig.clothLagX * 0.15, -0.45, 0.25);
+  }
+  if (rig.cloth.tie) {
+    rig.cloth.tie.rotation.x = THREE.MathUtils.clamp(-0.08 - Math.abs(rig.clothLagX) * 0.45 - Math.abs(rig.clothLagY) * 0.35, -0.65, -0.05);
+  }
+  if (rig.cloth.hairTail) {
+    rig.cloth.hairTail.rotation.x = THREE.MathUtils.clamp(0.08 + Math.max(0, -rig.clothLagX) * 0.55 + Math.abs(rig.clothLagY) * 0.4, 0.04, 0.65);
+  }
+
+  // Three-quarter fighting yaw towards opponent
   const targetYaw = f.facing === 1 ? 0.62 : -0.62;
   let yaw = rig.root.rotation.y;
   while (yaw - targetYaw > Math.PI) yaw -= Math.PI * 2;
   while (yaw - targetYaw < -Math.PI) yaw += Math.PI * 2;
-  rig.root.rotation.y = yaw + (targetYaw - yaw) * Math.min(1, dt * 12);
+  rig.root.rotation.y = yaw + (targetYaw - yaw) * Math.min(1, dt * 13);
 
+  // Expressive brow & mouth overrides during shouts/hits
+  rig.mouthObj.visible = shoutOpen && !faceTextures.has(defKey(rig));
   const superKind = f.state === 'super' ? f.def.power.kind : '';
   if (rig.props.gauntlet) rig.props.gauntlet.visible = superKind === 'smash';
   if (rig.props.orbs) rig.props.orbs.visible = superKind === 'shock';
@@ -921,6 +1539,10 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
     m.emissive.setRGB(flash * 0.85, flash * 0.8, flash * 0.7);
     m.emissiveIntensity = 1;
   }
+}
+
+function defKey(rig: Rig): string {
+  return rig.def.id;
 }
 
 export function disposeRig(rig: Rig): void {

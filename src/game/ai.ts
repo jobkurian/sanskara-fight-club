@@ -148,7 +148,7 @@ export function aiInput(
     (foe.state === 'dodge' && foe.invuln <= 0.02);
   const foeAir = foe.y > 0.45;
   const foeSuper = foe.state === 'super' && dist < foe.def.power.range + 0.5;
-  const foeDodging = foe.state === 'dodge' && foe.invuln > 0.04;
+  const foeDodging = foe.invuln > 0.04 || foe.state === 'knockdown' || foe.state === 'getup';
   const cornered = Math.abs(self.x) > 3.5;
 
   // Reflexes: dodge supers/spam, guard incoming strings, punish whiffs.
@@ -292,7 +292,7 @@ export function aiInput(
     case 'attack': {
       const reach = brain.attack === 'kick' ? 1.82 : 1.42;
       if (brain.reaction <= 0) {
-        if (dist <= reach && foe.invuln <= 0.05) {
+        if (dist <= reach && foe.invuln <= 0.05 && foe.state !== 'knockdown' && foe.state !== 'getup') {
           if (self.cooldown <= 0) {
             input[brain.attack] = true;
             brain.comboStep = 1;

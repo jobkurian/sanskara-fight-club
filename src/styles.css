@@ -771,3 +771,22 @@ kbd {
 .badge.master { background: rgba(255, 204, 51, 0.18); color: var(--yellow); }
 .badge.unused { background: rgba(72, 199, 142, 0.18); color: #72e6b0; }
 .badge.used { background: rgba(255, 99, 99, 0.15); color: #ff9c9c; }
+
+/* ---------------- screenshot / privacy shield ---------------- */
+#privacyShield {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  z-index: 999999;
+  pointer-events: none;
+}
+#privacyShield.hidden { display: none; }
+#app, #game, #ui {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+@media print {
+  body > * { display: none !important; }
+  html, body { background: #000000 !important; }
+}

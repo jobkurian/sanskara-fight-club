@@ -351,3 +351,232 @@ export function ringMatTexture(): THREE.CanvasTexture {
   });
   return tex;
 }
+
+
+const texCache = new Map<string, THREE.CanvasTexture>();
+
+function cached(key: string, make: () => THREE.CanvasTexture): THREE.CanvasTexture {
+  let t = texCache.get(key);
+  if (!t) {
+    t = make();
+    texCache.set(key, t);
+  }
+  return t;
+}
+
+/** Shared woven fabric + natural crease bump map for realistic cloth lighting. */
+export function fabricBumpTexture(): THREE.CanvasTexture {
+  return cached('fabricBump', () => {
+    const t = canvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) {
+        const x = (i / 16) * w;
+        const g = ctx.createLinearGradient(x, 0, x + 16, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0.08)');
+        g.addColorStop(0.5, 'rgba(0,0,0,0.08)');
+        g.addColorStop(1, 'rgba(255,255,255,0.05)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, 0, 16, h);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+      for (let x = 0; x < w; x += 4) ctx.fillRect(x, 0, 1, h);
+    });
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    return t;
+  });
+}
+
+/** Warm tailored beige cotton weave for Roy Paul. */
+export function beigeCottonTexture(): THREE.CanvasTexture {
+  return cached('beigeCotton', () => {
+    const t = canvasTexture(256, 256, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#dfd1b8');
+      g.addColorStop(0.5, '#d7c6a9');
+      g.addColorStop(1, '#cbb796');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255,250,240,0.09)';
+      for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+      ctx.fillStyle = 'rgba(110,90,65,0.06)';
+      for (let x = 0; x < w; x += 5) ctx.fillRect(x, 0, 1, h);
+    });
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    return t;
+  });
+}
+
+/** Rich silk saree texture with zari gold border and temple motif for Betsy. */
+export function sareeTexture(mainHex = '#0f6a73', borderHex = '#e6b84c', accentHex = '#9c1d4c'): THREE.CanvasTexture {
+  return cached(`saree:${mainHex}:${borderHex}`, () => {
+    const t = canvasTexture(512, 512, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, mainHex);
+      g.addColorStop(0.55, '#15838d');
+      g.addColorStop(1, '#094f56');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      for (let x = 0; x < w; x += 32) {
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillRect(x, 0, 12, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.10)';
+        ctx.fillRect(x + 14, 0, 6, h);
+      }
+
+      ctx.fillStyle = 'rgba(246, 212, 120, 0.34)';
+      for (let y = 32; y < h - 110; y += 54) {
+        for (let x = y % 108 === 32 ? 20 : 46; x < w; x += 52) {
+          ctx.beginPath();
+          ctx.moveTo(x, y - 6);
+          ctx.lineTo(x + 5, y);
+          ctx.lineTo(x, y + 6);
+          ctx.lineTo(x - 5, y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = accentHex;
+      ctx.fillRect(0, h - 102, w, 102);
+      ctx.fillStyle = borderHex;
+      ctx.fillRect(0, h - 98, w, 12);
+      ctx.fillRect(0, h - 24, w, 24);
+      for (let x = 0; x < w; x += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, h - 86);
+        ctx.lineTo(x + 12, h - 62);
+        ctx.lineTo(x + 24, h - 86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + 12, h - 42, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  });
+}
+
+/** Embroidered churidar fabric with motif pattern & hem border (Sunitha blue / Neethu pink). */
+export function churidarTexture(
+  variant: 'blue' | 'pink',
+  baseHex: string,
+  darkHex: string,
+  trimHex: string,
+): THREE.CanvasTexture {
+  return cached(`churidar:${variant}`, () => {
+    const t = canvasTexture(512, 512, (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, baseHex);
+      g.addColorStop(0.5, baseHex);
+      g.addColorStop(1, darkHex);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      for (let x = 0; x < w; x += 40) {
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x, 0, 14, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.07)';
+        ctx.fillRect(x + 16, 0, 8, h);
+      }
+
+      if (variant === 'blue') {
+        ctx.strokeStyle = 'rgba(220, 240, 255, 0.35)';
+        ctx.lineWidth = 2;
+        for (let y = 30; y < h - 75; y += 52) {
+          for (let x = 28; x < w; x += 56) {
+            ctx.beginPath();
+            ctx.arc(x, y, 7, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fillRect(x - 1.5, y - 12, 3, 24);
+          }
+        }
+      } else {
+        ctx.fillStyle = 'rgba(255, 232, 185, 0.36)';
+        for (let y = 26; y < h - 75; y += 44) {
+          for (let x = y % 88 === 26 ? 22 : 44; x < w; x += 48) {
+            for (let p = 0; p < 5; p++) {
+              const a = (p / 5) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.arc(x + Math.cos(a) * 5.5, y + Math.sin(a) * 5.5, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, h - 54, w, 10);
+      ctx.fillRect(0, h - 22, w, 22);
+    });
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    return t;
+  });
+}
+
+/** Fine charcoal-navy formal suit wool with subtle pinstripes for King Swami. */
+export function suitWoolTexture(): THREE.CanvasTexture {
+  return cached('suitWool', () => {
+    const t = canvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#1b202c';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(205, 185, 130, 0.10)';
+      for (let x = 0; x < w; x += 16) ctx.fillRect(x, 0, 1.5, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+      for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+    });
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    return t;
+  });
+}
+
+/** Crimson & gold striped silk tie texture for King Swami. */
+export function tieTexture(): THREE.CanvasTexture {
+  return cached('tieSilk', () =>
+    canvasTexture(128, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#7f1422';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#e5ba4c';
+      ctx.lineWidth = 8;
+      for (let y = -w; y < h + w; y += 34) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y + w);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#182238';
+      ctx.lineWidth = 10;
+      for (let y = -w + 17; y < h + w; y += 34) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y + w);
+        ctx.stroke();
+      }
+    }),
+  );
+}
+
+/** Soft radial ground contact shadow beneath fighters. */
+export function contactShadowTexture(): THREE.CanvasTexture {
+  return cached('contactShadow', () =>
+    canvasTexture(128, 128, (ctx, w, h) => {
+      const g = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(10, 6, 4, 0.62)');
+      g.addColorStop(0.55, 'rgba(10, 6, 4, 0.28)');
+      g.addColorStop(1, 'rgba(10, 6, 4, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }),
+  );
+}

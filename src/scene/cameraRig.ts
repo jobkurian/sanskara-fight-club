@@ -31,13 +31,25 @@ export class CameraRig {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
-  /** Side-on fight framing that follows the midpoint and pulls back for distance. */
-  fightView(midX: number, spread: number, jumping: number): void {
-    const pull = Math.min(2.2, Math.max(0, spread - 2) * 0.28);
-    this.targetPos.set(midX * 0.36, 3.55 + jumping * 0.3, 7.9 + pull);
-    this.targetLook.set(midX * 0.5, 1.5 + jumping * 0.2, 0);
-    this.targetFov = 44;
-    this.lerpSpeed = 5.5;
+  /**
+   * Side-on fight framing that keeps both fighters visible, tracks action smoothly,
+   * adjusts distance for spacing/jumps, and adds subtle dynamic push-in on heavy strikes.
+   */
+  fightView(midX: number, spread: number, jumping: number, heavyBias = 0): void {
+    const pull = Math.min(2.4, Math.max(0, spread - 1.8) * 0.34);
+    const pushIn = heavyBias * 0.55;
+    this.targetPos.set(
+      THREE.MathUtils.clamp(midX * 0.44, -2.6, 2.6),
+      Math.max(2.35, 3.15 + jumping * 0.36 - heavyBias * 0.32),
+      Math.max(5.6, 7.6 + pull - pushIn),
+    );
+    this.targetLook.set(
+      THREE.MathUtils.clamp(midX * 0.56, -3.0, 3.0),
+      1.38 + jumping * 0.22,
+      0,
+    );
+    this.targetFov = 44 - heavyBias * 3.0;
+    this.lerpSpeed = 6.2;
   }
 
   /** Push in on one fighter for a super or a boss entrance. */
@@ -119,7 +131,8 @@ export class CameraRig {
     const amt = this.trauma * this.trauma * this.shakeScale;
     const sx = (Math.sin(this.time * 47.3) * 0.32 + Math.sin(this.time * 29.1) * 0.18) * amt;
     const sy = (Math.cos(this.time * 53.7) * 0.26 + Math.cos(this.time * 37.4) * 0.14) * amt;
-    this.camera.position.set(this.pos.x + sx, this.pos.y + sy, this.pos.z);
+    const safeY = Math.max(0.68, this.pos.y + sy);
+    this.camera.position.set(this.pos.x + sx, safeY, this.pos.z);
     this.camera.lookAt(this.look.x + sx * 0.5, this.look.y + sy * 0.5, this.look.z);
     this.camera.rotateZ(Math.sin(this.time * 41.2) * 0.035 * amt);
   }

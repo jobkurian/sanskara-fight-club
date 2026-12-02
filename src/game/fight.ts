@@ -15,11 +15,15 @@ export const DODGE_COOLDOWN = 0.65;
 export type FighterState =
   | 'idle'
   | 'walk'
+  | 'run'
   | 'jump'
+  | 'land'
   | 'attack'
   | 'block'
   | 'dodge'
   | 'hit'
+  | 'knockdown'
+  | 'getup'
   | 'stunned'
   | 'super'
   | 'ko'
@@ -32,6 +36,8 @@ export interface Fighter {
   y: number;
   vx: number;
   vy: number;
+  moveVel: number;
+  moveHold: number;
   facing: 1 | -1;
   hp: number;
   maxHp: number;
@@ -41,10 +47,16 @@ export interface Fighter {
   t: number;
   attack: AttackDef | null;
   hasHit: boolean;
+  lungeDone: boolean;
   cooldown: number;
   stun: number;
   invuln: number;
   flash: number;
+  hitKind: 'light' | 'heavy' | 'super';
+  hitDir: 1 | -1;
+  kdGrounded: boolean;
+  kdGroundTime: number;
+  landTime: number;
   superTime: number;
   superDone: boolean;
   superCooldown: number;
@@ -79,8 +91,10 @@ export type MatchEvent =
   | { type: 'super-hit'; by: 0 | 1; power: CharacterDef['power']; hit: boolean }
   | { type: 'stun'; by: 0 | 1; duration: number }
   | { type: 'jump'; by: 0 | 1 }
+  | { type: 'land'; by: 0 | 1 }
   | { type: 'dodge'; by: 0 | 1 }
   | { type: 'whiff'; by: 0 | 1 }
+  | { type: 'knockdown'; by: 0 | 1 }
   | { type: 'ko'; winner: 0 | 1 }
   | { type: 'end'; winner: 0 | 1; reason: 'ko' | 'time' };
 
@@ -97,6 +111,8 @@ export function createFighter(def: CharacterDef, side: 0 | 1): Fighter {
     y: 0,
     vx: 0,
     vy: 0,
+    moveVel: 0,
+    moveHold: 0,
     facing: side === 0 ? 1 : -1,
     hp: def.hp,
     maxHp: def.hp,
@@ -106,10 +122,16 @@ export function createFighter(def: CharacterDef, side: 0 | 1): Fighter {
     t: 0,
     attack: null,
     hasHit: false,
+    lungeDone: false,
     cooldown: 0,
     stun: 0,
     invuln: 0,
     flash: 0,
+    hitKind: 'light',
+    hitDir: side === 0 ? 1 : -1,
+    kdGrounded: false,
+    kdGroundTime: 0,
+    landTime: 0,
     superTime: 0,
     superDone: false,
     superCooldown: 0,
@@ -177,6 +199,7 @@ function startAttack(f: Fighter, type: 'punch' | 'kick'): void {
   f.state = 'attack';
   f.t = 0;
   f.hasHit = false;
+  f.lungeDone = false;
   f.cooldown = a.startup + a.active + a.recovery + a.cooldown;
 }
 
@@ -206,7 +229,7 @@ export function dealDamage(
   heavy: boolean,
   isSuper = false,
 ): boolean {
-  if (def.state === 'ko') return false;
+  if (def.state === 'ko' || def.state === 'knockdown' || def.state === 'getup') return false;
   if (def.invuln > 0) {
     if (def.state === 'dodge') {
       def.counterWindow = 0.65;
@@ -228,22 +251,10 @@ export function dealDamage(
   def.hp = Math.max(0, def.hp - dmg);
   const dir: 1 | -1 = def.x >= att.x ? 1 : -1;
   const weight = Math.max(0.7, def.def.weight);
-  def.vx += (dir * knockback * (blocked ? 0.35 : 1)) / weight;
+  def.hitDir = dir;
   def.flash = 1;
-  if (!blocked) {
-    def.state = 'hit';
-    def.t = 0;
-    def.stun = Math.max(def.stun, heavy ? 0.34 : 0.18);
-    def.attack = null;
-    def.comboCount = 0;
-    def.comboTimer = 0;
-    def.comboHistory = [];
-  } else {
-    // Successful block awards +8 Kazhap to the defender
-    def.kazhap = Math.min(def.maxKazhap, def.kazhap + 8);
-  }
-  ctx.hitstop = Math.max(ctx.hitstop, heavy ? 0.085 : 0.055);
 
+  let isFinisher = false;
   if (!isSuper && !blocked) {
     if (att.comboTimer <= 0) {
       att.comboCount = 0;
@@ -255,7 +266,7 @@ export function dealDamage(
     att.comboHistory.push(moveType);
 
     const hasMix = att.comboHistory.includes('punch') && att.comboHistory.includes('kick');
-    const isFinisher = att.comboCount >= 3 && hasMix && att.repeatCount < 2 && att.comboCount % 3 === 0;
+    isFinisher = att.comboCount >= 3 && hasMix && att.repeatCount < 2 && att.comboCount % 3 === 0;
 
     let gain = 0;
     if (isFinisher) {
@@ -274,13 +285,49 @@ export function dealDamage(
     }
   }
 
+  const triggerKnockdown =
+    !blocked && def.hp > 0 && (isFinisher || (heavy && def.y > 0.35));
+
+  if (blocked) {
+    // Successful block awards +8 Kazhap to the defender and absorbs momentum
+    def.vx += (dir * knockback * 0.35) / weight;
+    def.kazhap = Math.min(def.maxKazhap, def.kazhap + 8);
+  } else if (triggerKnockdown) {
+    def.state = 'knockdown';
+    def.t = 0;
+    def.hitKind = isSuper ? 'super' : 'heavy';
+    def.vx += (dir * Math.min(6.2, knockback * 1.15)) / weight;
+    def.vy = Math.max(def.vy, 4.3);
+    def.y = Math.max(def.y, 0.02);
+    def.kdGrounded = false;
+    def.kdGroundTime = 0;
+    def.invuln = 0.22;
+    def.attack = null;
+    def.comboCount = 0;
+    def.comboTimer = 0;
+    def.comboHistory = [];
+    ctx.events.push({ type: 'knockdown', by: att.side });
+  } else {
+    def.vx += (dir * knockback) / weight;
+    def.state = 'hit';
+    def.t = 0;
+    def.hitKind = isSuper ? 'super' : heavy ? 'heavy' : 'light';
+    def.stun = Math.max(def.stun, isSuper ? 0.45 : heavy ? 0.36 : 0.2);
+    def.attack = null;
+    def.comboCount = 0;
+    def.comboTimer = 0;
+    def.comboHistory = [];
+  }
+
+  ctx.hitstop = Math.max(ctx.hitstop, triggerKnockdown || isSuper ? 0.1 : heavy ? 0.08 : 0.048);
+
   ctx.events.push({
     type: 'hit',
     by: att.side,
     damage: Math.round(dmg),
     x: def.x,
     y: def.y + 1.15,
-    heavy,
+    heavy: heavy || triggerKnockdown,
     blocked,
     isSuper,
   });
@@ -341,30 +388,89 @@ export function updateFighter(
 
   const grounded = f.y <= 0.001;
   const actionable =
-    f.state === 'idle' || f.state === 'walk' || f.state === 'jump' || f.state === 'block';
+    f.state === 'idle' ||
+    f.state === 'walk' ||
+    f.state === 'run' ||
+    f.state === 'jump' ||
+    f.state === 'block';
 
   if (f.state === 'hit') {
+    f.moveVel *= Math.exp(-16 * dt);
+    f.moveHold = 0;
     f.stun = Math.max(0, f.stun - dt);
     if (f.stun <= 0) {
       f.state = grounded ? 'idle' : 'jump';
       f.t = 0;
     }
+  } else if (f.state === 'knockdown') {
+    f.moveVel = 0;
+    f.moveHold = 0;
+    if (grounded && f.vy <= 0) {
+      if (!f.kdGrounded) {
+        f.kdGrounded = true;
+        f.kdGroundTime = 0;
+      }
+      f.kdGroundTime += dt;
+      if (f.kdGroundTime >= 0.48) {
+        f.state = 'getup';
+        f.t = 0;
+        f.invuln = Math.max(f.invuln, 0.45);
+      }
+    }
+  } else if (f.state === 'getup') {
+    f.moveVel = 0;
+    if (f.t >= 0.42) {
+      f.state = 'idle';
+      f.t = 0;
+    }
+  } else if (f.state === 'land') {
+    f.moveVel *= Math.exp(-18 * dt);
+    f.landTime = Math.max(0, f.landTime - dt);
+    if (input.block) {
+      f.state = 'block';
+      f.t = 0;
+    } else if (f.landTime <= 0.04 && pressed.punch && f.cooldown <= 0) {
+      startAttack(f, 'punch');
+    } else if (f.landTime <= 0.04 && pressed.kick && f.cooldown <= 0) {
+      startAttack(f, 'kick');
+    } else if (f.landTime <= 0) {
+      f.state = 'idle';
+      f.t = 0;
+    }
   } else if (f.state === 'stunned') {
+    f.moveVel *= Math.exp(-14 * dt);
     f.stun = Math.max(0, f.stun - dt);
     if (f.stun <= 0) {
       f.state = 'idle';
       f.t = 0;
     }
   } else if (f.state === 'dodge') {
+    f.moveVel *= Math.exp(-10 * dt);
     if (f.t >= DODGE_DURATION) {
       f.state = 'idle';
       f.t = 0;
     }
   } else if (f.state === 'attack' && f.attack) {
     const a = f.attack;
+    f.moveVel *= Math.exp(-18 * dt);
+    // Controlled forward step & weight transfer on strike
+    if (!f.lungeDone && f.t >= a.startup * 0.65) {
+      f.lungeDone = true;
+      if (grounded) {
+        f.vx += f.facing * (a.type === 'kick' ? 1.45 : 0.85);
+      }
+    }
+    // Body-part matched hitbox check during active frames
     if (!f.hasHit && f.t >= a.startup && f.t <= a.startup + a.active) {
-      const dx = Math.abs(foe.x - f.x);
-      if (dx <= a.reach && Math.abs(foe.y - f.y) < 1.25) {
+      const toFoe = foe.x - f.x;
+      const inFront = toFoe * f.facing >= -0.25;
+      const effReach = a.reach * f.def.scale + BODY_RADIUS * 0.25 * foe.def.scale;
+      const attMinY = f.y + (a.type === 'kick' ? 0.32 : 0.82);
+      const attMaxY = f.y + (a.type === 'kick' ? 1.65 : 1.78) * f.def.scale;
+      const foeMinY = foe.y;
+      const foeMaxY = foe.y + (foe.state === 'dodge' ? 1.2 : 1.85) * foe.def.scale;
+      const yOverlap = attMinY <= foeMaxY && attMaxY >= foeMinY;
+      if (inFront && Math.abs(toFoe) <= effReach && yOverlap) {
         if (dealDamage(f, foe, a.damage, a.knockback, ctx, a.type === 'kick')) f.hasHit = true;
       }
     }
@@ -396,6 +502,7 @@ export function updateFighter(
       f.t = 0;
     }
   } else if (f.state === 'super') {
+    f.moveVel = 0;
     const p = f.def.power;
     if (!f.superDone && f.superTime >= p.windup) {
       f.superDone = true;
@@ -416,9 +523,12 @@ export function updateFighter(
       f.t = 0;
     }
   } else if (f.state === 'ko' || f.state === 'victory') {
+    f.moveVel = 0;
     // frozen in place; physics below still settles the body
   } else if (actionable) {
     if (input.block && grounded) {
+      f.moveVel *= Math.exp(-22 * dt);
+      f.moveHold = 0;
       if (f.state !== 'block') f.t = 0;
       f.state = 'block';
     } else {
@@ -427,18 +537,34 @@ export function updateFighter(
         f.t = 0;
       }
       const mx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-      if (mx !== 0) {
-        const speed = f.def.speed * (grounded ? 1 : 0.82);
-        f.x += mx * speed * dt;
-        f.state = grounded ? 'walk' : 'jump';
-      } else if (grounded && f.state !== 'jump') {
-        f.state = 'idle';
+      const movingForward = mx !== 0 && mx === f.facing;
+      if (movingForward && grounded) {
+        f.moveHold += dt;
+      } else {
+        f.moveHold = 0;
       }
+      const isRunning = movingForward && grounded && f.moveHold > 0.28;
+      const moveMult = grounded ? (isRunning ? 1.28 : movingForward ? 1.0 : 0.84) : 0.82;
+      const targetVel = mx * f.def.speed * moveMult;
+      const accel = mx !== 0 ? (grounded ? 24 : 12) : grounded ? 28 : 4;
+      const k = 1 - Math.exp(-accel * dt);
+      f.moveVel += (targetVel - f.moveVel) * k;
+      if (Math.abs(f.moveVel) < 0.04 && mx === 0) f.moveVel = 0;
+
+      if (grounded) {
+        if (Math.abs(f.moveVel) > 0.25 || mx !== 0) {
+          f.state = isRunning ? 'run' : 'walk';
+        } else if (f.state !== 'jump') {
+          f.state = 'idle';
+        }
+      }
+
       if (pressed.jump && grounded) {
         f.vy = JUMP_SPEED;
         f.y = 0.002;
         f.state = 'jump';
         f.t = 0;
+        f.moveHold = 0;
         ctx.events.push({ type: 'jump', by: f.side });
       }
       if (pressed.sup && grounded && f.kazhap >= f.def.power.cost && f.superCooldown <= 0) {
@@ -452,32 +578,46 @@ export function updateFighter(
         f.t = 0;
         f.invuln = Math.max(f.invuln, DODGE_IFRAMES);
         f.dodgeCooldown = DODGE_COOLDOWN;
+        f.vx += -f.facing * 2.1;
         ctx.events.push({ type: 'dodge', by: f.side });
       }
     }
   }
 
-  // physics
+  // physics & momentum
   if (f.y > 0 || f.vy !== 0) {
     f.vy -= GRAVITY * dt;
     f.y += f.vy * dt;
     if (f.y <= 0) {
       f.y = 0;
-      f.vy = 0;
-      if (f.state === 'jump') {
-        f.state = 'idle';
-        f.t = 0;
+      if (f.state === 'knockdown' && !f.kdGrounded && f.vy < -2.5) {
+        // Small realistic bounce upon hitting the mat
+        f.vy = 1.6;
+        f.kdGrounded = true;
+        f.kdGroundTime = 0;
+      } else {
+        f.vy = 0;
+        if (f.state === 'jump') {
+          f.state = 'land';
+          f.landTime = 0.11;
+          f.t = 0;
+          ctx.events.push({ type: 'land', by: f.side });
+        }
       }
     }
   }
-  f.x += f.vx * dt;
-  f.vx *= Math.exp(-6 * dt);
+  f.x += (f.moveVel + f.vx) * dt;
+  const friction = f.y > 0.02 ? 2.4 : 8.5;
+  f.vx *= Math.exp(-friction * dt);
+  if (Math.abs(f.vx) < 0.04) f.vx = 0;
   if (f.x < -ARENA_HALF) {
     f.x = -ARENA_HALF;
     f.vx = 0;
+    f.moveVel = 0;
   } else if (f.x > ARENA_HALF) {
     f.x = ARENA_HALF;
     f.vx = 0;
+    f.moveVel = 0;
   }
 }
 
@@ -531,9 +671,10 @@ export class Match implements CombatContext {
     updateFighter(f1, f0, ib, dt, this);
 
     const dx = f1.x - f0.x;
-    if (Math.abs(dx) < BODY_RADIUS) {
+    const minSep = BODY_RADIUS * (f0.def.scale + f1.def.scale) * 0.5;
+    if (Math.abs(dx) < minSep && Math.abs(f0.y - f1.y) < 1.1) {
       const dir = dx >= 0 ? 1 : -1;
-      const push = (BODY_RADIUS - Math.abs(dx)) / 2;
+      const push = (minSep - Math.abs(dx)) / 2;
       f0.x -= dir * push;
       f1.x += dir * push;
     }

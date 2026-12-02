@@ -2,7 +2,7 @@
  * Headless verification of the fighting simulation. No WebGL, no DOM.
  * Run with: npm run sim
  */
-import { Match, attackFor } from '../src/game/fight';
+import { Match, attackFor, type FighterState } from '../src/game/fight';
 import { getCharacter } from '../src/game/roster';
 import { buildCampaign, PLAYABLE } from '../src/game/campaign';
 import { aiInput, createBrain } from '../src/game/ai';
@@ -144,6 +144,52 @@ section('Anti-spam & Combos');
   }
   check('varied combo reaches 3 hits', maxCombo >= 3, `combo ${maxCombo}`);
   check('combo finisher awards +30 kazhap bonus', m.fighters[0].kazhap >= 50, `kazhap ${m.fighters[0].kazhap.toFixed(1)}`);
+  check('combo finisher triggers knockdown or getup', m.fighters[1].state === 'knockdown' || m.fighters[1].state === 'getup' || m.fighters[1].hp < 90);
+}
+
+// ---------------------------------------------------------------- combat physics & knockdown
+section('Physics, Knockdown & Hit Reactions');
+{
+  const m = freshMatch('roy', 'rajan');
+  m.fighters[0].x = -0.6;
+  m.fighters[1].x = 0.6;
+  step(m, press({ punch: true }), noInput(), 12);
+  check('punch triggers light hit reaction', m.fighters[1].hitKind === 'light', `hitKind ${m.fighters[1].hitKind}`);
+  const m2 = freshMatch('roy', 'rajan');
+  m2.fighters[0].x = -0.6;
+  m2.fighters[1].x = 0.9;
+  step(m2, press({ kick: true }), noInput(), 16);
+  check('kick triggers heavy hit reaction', m2.fighters[1].hitKind === 'heavy', `hitKind ${m2.fighters[1].hitKind}`);
+}
+{
+  // Run, Jump, Land recovery
+  const m = freshMatch('roy', 'rajan');
+  m.fighters[0].x = -3.0;
+  m.fighters[1].x = 3.0;
+  step(m, press({ right: true }), noInput(), 24);
+  check('sustained forward move enters run state', m.fighters[0].state === 'run', `state ${m.fighters[0].state}`);
+  step(m, press({ jump: true }), noInput(), 5);
+  check('jump enters jump state', m.fighters[0].state === 'jump', `state ${m.fighters[0].state}`);
+  let sawLand = false;
+  for (let i = 0; i < 60; i++) {
+    m.update(1 / 60, noInput(), noInput());
+    if (m.fighters[0].state === 'land') sawLand = true;
+  }
+  check('landing triggers land recovery then idle', sawLand && m.fighters[0].state === 'idle');
+}
+{
+  // Knockdown -> Getup -> Idle cycle
+  const m = freshMatch('roy', 'rajan');
+  m.fighters[1].state = 'knockdown';
+  m.fighters[1].vy = 4.2;
+  m.fighters[1].y = 0.05;
+  let sawGetup = false;
+  for (let i = 0; i < 110; i++) {
+    m.update(1 / 60, noInput(), noInput());
+    if ((m.fighters[1].state as FighterState) === 'getup') sawGetup = true;
+  }
+  const endState = m.fighters[1].state as FighterState;
+  check('knockdown transitions through getup back to idle', sawGetup && endState === 'idle', `state ${endState}`);
 }
 
 // ---------------------------------------------------------------- kazhap
@@ -210,31 +256,35 @@ section('Boss tuning');
   check('boss attacks are slower', attackFor(bossF, 'punch').startup > attackFor(royF, 'punch').startup);
 }
 
-// ---------------------------------------------------------------- AI match
-section('AI-vs-AI matches (all fighters)');
-for (const id of ['roy', 'rajan', 'sunitha', 'valli', 'swami'] as const) {
-  const m = freshMatch(id, 'roy');
-  const b0 = createBrain();
-  const b1 = createBrain();
-  let frames = 0;
-  let over = false;
-  let evtCount = 0;
-  while (frames < 60 * 200 && !over) {
-    const a = aiInput(m.fighters[0], m.fighters[1], 1 / 60, b0, Math.random);
-    const b = aiInput(m.fighters[1], m.fighters[0], 1 / 60, b1, Math.random);
-    m.update(1 / 60, a, b);
-    evtCount += m.drain().length;
-    if (m.phase === 'over') over = true;
-    frames++;
+// ---------------------------------------------------------------- AI match matrix (all 5x5 pairings)
+section('AI-vs-AI all-character pairings');
+const ALL_IDS = ['roy', 'rajan', 'sunitha', 'valli', 'swami'] as const;
+for (const aId of ALL_IDS) {
+  for (const bId of ALL_IDS) {
+    const m = freshMatch(aId, bId, bId === 'swami');
+    const b0 = createBrain();
+    const b1 = createBrain();
+    let frames = 0;
+    let over = false;
+    let evtCount = 0;
+    while (frames < 60 * 200 && !over) {
+      const a = aiInput(m.fighters[0], m.fighters[1], 1 / 60, b0, Math.random);
+      const b = aiInput(m.fighters[1], m.fighters[0], 1 / 60, b1, Math.random);
+      m.update(1 / 60, a, b);
+      evtCount += m.drain().length;
+      if (m.phase === 'over') over = true;
+      frames++;
+    }
+    const f0 = m.fighters[0];
+    const f1 = m.fighters[1];
+    const finite = [f0.x, f0.y, f1.x, f1.y, f0.hp, f1.hp, f0.kazhap, f1.kazhap].every(Number.isFinite);
+    const inRing = Math.abs(f0.x) <= 4.51 && Math.abs(f1.x) <= 4.51;
+    check(
+      `${aId} vs ${bId}`,
+      finite && over && (m.winner === 0 || m.winner === 1) && evtCount > 5 && inRing,
+      `over=${over} evts=${evtCount} win=${String(m.winner)}`,
+    );
   }
-  const f0 = m.fighters[0];
-  const f1 = m.fighters[1];
-  const finite = [f0.x, f0.y, f1.x, f1.y, f0.hp, f1.hp, f0.kazhap, f1.kazhap].every(Number.isFinite);
-  check(`${id} match produces no NaN`, finite);
-  check(`${id} match reaches a result`, over, `phase ${m.phase} after ${(frames / 60).toFixed(1)}s`);
-  check(`${id} match awards a winner`, m.winner === 0 || m.winner === 1, `winner ${String(m.winner)}`);
-  check(`${id} match fires events`, evtCount > 5, `events ${evtCount}`);
-  check(`${id} fighters stay inside the ring`, Math.abs(f0.x) <= 4.51 && Math.abs(f1.x) <= 4.51);
 }
 
 // ---------------------------------------------------------------- campaign

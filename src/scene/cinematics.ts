@@ -171,6 +171,7 @@ export class CinematicDirector {
       hipY: number;
       bodyX: number;
       bodyZ: number;
+      waistY: number;
       torsoX: number;
       torsoY: number;
       torsoZ: number;
@@ -187,6 +188,8 @@ export class CinematicDirector {
       legRX: number;
       kneeL: number;
       kneeR: number;
+      footL: number;
+      footR: number;
       hop: number;
     }>,
     speed = 14,
@@ -197,25 +200,37 @@ export class CinematicDirector {
     };
     ease(rig.body, 'x', p.bodyX ?? 0);
     ease(rig.body, 'z', p.bodyZ ?? 0);
+    ease(rig.waist, 'y', p.waistY ?? 0);
     ease(rig.torso, 'x', p.torsoX ?? 0);
     ease(rig.torso, 'y', p.torsoY ?? 0);
     ease(rig.torso, 'z', p.torsoZ ?? 0);
     ease(rig.head, 'x', p.headX ?? 0);
     ease(rig.head, 'y', p.headY ?? 0);
     ease(rig.head, 'z', p.headZ ?? 0);
-    ease(rig.armL, 'x', p.armLX ?? 0.04);
-    ease(rig.armL, 'z', p.armLZ ?? -0.18);
-    ease(rig.elbowL, 'x', p.elbowL ?? -0.38);
-    ease(rig.armR, 'x', p.armRX ?? 0.04);
-    ease(rig.armR, 'z', p.armRZ ?? 0.18);
-    ease(rig.elbowR, 'x', p.elbowR ?? -0.38);
-    ease(rig.legL, 'x', p.legLX ?? 0.03);
-    ease(rig.legR, 'x', p.legRX ?? -0.03);
-    ease(rig.kneeL, 'x', p.kneeL ?? 0.05);
-    ease(rig.kneeR, 'x', p.kneeR ?? 0.05);
-    rig.hips.position.y += ((p.hipY ?? 0.95) - rig.hips.position.y) * k;
+    ease(rig.armL, 'x', p.armLX ?? -0.25);
+    ease(rig.armL, 'z', p.armLZ ?? -0.2);
+    ease(rig.elbowL, 'x', p.elbowL ?? -0.9);
+    ease(rig.armR, 'x', p.armRX ?? -0.25);
+    ease(rig.armR, 'z', p.armRZ ?? 0.2);
+    ease(rig.elbowR, 'x', p.elbowR ?? -0.9);
+    ease(rig.legL, 'x', p.legLX ?? -0.08);
+    ease(rig.legR, 'x', p.legRX ?? 0.08);
+    ease(rig.kneeL, 'x', p.kneeL ?? 0.14);
+    ease(rig.kneeR, 'x', p.kneeR ?? 0.14);
+    ease(rig.footL, 'x', p.footL ?? 0);
+    ease(rig.footR, 'x', p.footR ?? 0);
+    rig.hips.position.y += ((p.hipY ?? 0.94) - rig.hips.position.y) * k;
     rig.hop += ((p.hop ?? 0) - rig.hop) * k;
     rig.root.position.y = rig.hop + 0.1;
+    rig.shadow.position.y = -rig.hop - 0.082;
+    const kick = Math.max(0, -rig.legL.rotation.x, -rig.legR.rotation.x);
+    if (rig.cloth.pleats) rig.cloth.pleats.rotation.x = THREE.MathUtils.clamp(-kick * 0.5, -0.65, 0.15);
+    if (rig.cloth.pallu) rig.cloth.pallu.rotation.x = 0.16 + Math.min(0.4, rig.hop * 0.35);
+    if (rig.cloth.dupattaL) rig.cloth.dupattaL.rotation.x = 0.16 + Math.min(0.4, rig.hop * 0.35);
+    if (rig.cloth.dupattaR) rig.cloth.dupattaR.rotation.x = 0.16 + Math.min(0.4, rig.hop * 0.35);
+    if (rig.cloth.kurtaSkirt) rig.cloth.kurtaSkirt.rotation.x = THREE.MathUtils.clamp(-kick * 0.35, -0.45, 0.2);
+    if (rig.cloth.tie) rig.cloth.tie.rotation.x = -0.1 - Math.min(0.3, rig.hop * 0.25);
+    if (rig.cloth.hairTail) rig.cloth.hairTail.rotation.x = 0.1 + Math.min(0.35, rig.hop * 0.3);
   }
 
   // ------------------------------------------------------------ 1. ROY ANNAN: KUDOS SMASH (8.2s)

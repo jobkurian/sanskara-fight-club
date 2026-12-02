@@ -32,7 +32,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envRT = pmrem.fromScene(new RoomEnvironment(), 0.05);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.35;
+  scene.environmentIntensity = 0.42;
 
   const mat = (opts: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial =>
     new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.04, ...opts });
@@ -420,12 +420,12 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   key.shadow.normalBias = 0.025;
   scene.add(key);
 
-  const fill = new THREE.DirectionalLight(0xbcd4ff, 0.55);
+  const fill = new THREE.DirectionalLight(0xbcd4ff, 0.72);
   fill.position.set(-8, 6, 4);
   scene.add(fill);
 
-  const rim = new THREE.DirectionalLight(0xffd9a0, 0.8);
-  rim.position.set(-3, 5, -9);
+  const rim = new THREE.DirectionalLight(0xffe0a8, 1.18);
+  rim.position.set(-3, 5.5, -8.5);
   scene.add(rim);
 
   const bossLight = new THREE.PointLight(0xff2f2f, 0, 18, 2);
@@ -450,8 +450,8 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
       const flickerMul = flicker > 0 ? (Math.sin(envTime * 53) * Math.cos(envTime * 37) > -0.15 ? 1.2 : 0.08) : 1;
 
       const targetBoard = (bossMode ? 150 : 220) * (1 - dark * 0.85) * flickerMul;
-      const targetHemi = (bossMode ? 0.45 : 1.35) * (1 - dark * 0.8) * flickerMul;
-      const targetKey = (bossMode ? 1.5 : 2.4) * (1 - dark * 0.78) * flickerMul;
+      const targetHemi = (bossMode ? 0.5 : 1.32) * (1 - dark * 0.8) * flickerMul;
+      const targetKey = (bossMode ? 1.8 : 2.65) * (1 - dark * 0.78) * flickerMul;
 
       boardSpot.intensity += (targetBoard - boardSpot.intensity) * Math.min(1, dt * 8);
       hemi.intensity += (targetHemi - hemi.intensity) * Math.min(1, dt * 8);

@@ -11,7 +11,7 @@
   --font: "Arial Black", "Franklin Gothic Heavy", Impact, "Segoe UI Black", system-ui, sans-serif;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: manipulation; }
 
 html, body {
   margin: 0;
@@ -21,10 +21,14 @@ html, body {
   color: var(--ink);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-#app { position: fixed; inset: 0; }
-canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#app { position: fixed; inset: 0; touch-action: none; }
+canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
 .hidden { display: none !important; }
 
@@ -432,6 +436,22 @@ kbd {
 .round-label { font-size: clamp(8px, 0.85vw, 11px); letter-spacing: 2px; color: var(--yellow); }
 .pips { display: flex; gap: 5px; }
 .pips i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 245, 223, 0.28); border: 2px solid rgba(0, 0, 0, 0.55); }
+.btn-hud-menu {
+  pointer-events: auto;
+  margin-top: 2px;
+  padding: 4px 10px;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1;
+  color: var(--cream);
+  background: rgba(26, 17, 19, 0.85);
+  border: 2px solid var(--cream);
+  border-radius: 6px;
+  box-shadow: 0 3px 0 #000;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn-hud-menu:active { transform: translateY(2px); box-shadow: 0 1px 0 #000; }
 .pips i.won { background: var(--yellow); }
 .pips i.boss { background: #b53bff; width: 12px; height: 12px; }
 .pips i.current { background: var(--red); }
@@ -863,28 +883,3 @@ kbd {
 .badge.master { background: rgba(255, 204, 51, 0.18); color: var(--yellow); }
 .badge.unused { background: rgba(72, 199, 142, 0.18); color: #72e6b0; }
 .badge.used { background: rgba(255, 99, 99, 0.15); color: #ff9c9c; }
-
-/* ---------------- screenshot / privacy shield ---------------- */
-#privacyShield {
-  position: fixed;
-  inset: 0;
-  background: #000000;
-  z-index: 999999;
-  pointer-events: none;
-  opacity: 1;
-  visibility: visible;
-  will-change: opacity;
-}
-#privacyShield.hidden {
-  opacity: 0;
-  visibility: hidden;
-}
-#app, #game, #ui {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-@media print {
-  body > * { display: none !important; }
-  html, body { background: #000000 !important; }
-}

@@ -757,6 +757,21 @@ kbd {
 .admin-back-link { text-decoration: none; display: inline-flex; align-items: center; }
 .admin-map-link { color: var(--yellow); text-decoration: none; font-weight: 600; font-size: 12px; }
 .admin-map-link:hover { text-decoration: underline; }
+.admin-name-cell { display: flex; align-items: center; gap: 8px; }
+.admin-prog-wrap {
+  width: 96px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+.admin-prog-fill {
+  height: 100%;
+  background: var(--yellow);
+  border-radius: 999px;
+}
+.admin-prog-label { font-size: 11px; color: #cfc6b8; }
 
 /* ---------------- mobile touch controls ---------------- */
 .touch-controls {

@@ -11,6 +11,12 @@ interface TokenItem {
   country?: string;
   lat?: string;
   lon?: string;
+  progress?: {
+    playerId?: string;
+    roundIndex?: number;
+    wins?: number;
+    completed?: boolean;
+  };
 }
 
 export type DevLaunchMode = 'swami' | 'boss';
@@ -97,7 +103,43 @@ export function setupAdminPanel(
       tdToken.textContent = item.token ?? `${item.hash.slice(0, 12)}...${item.hash.slice(-6)}`;
 
       const tdName = document.createElement('td');
-      tdName.textContent = item.name ? item.name : '—';
+      tdName.className = 'admin-name-cell';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = item.name ? item.name : '—';
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'admin-btn small-btn';
+      editBtn.textContent = 'EDIT';
+      editBtn.addEventListener('click', async () => {
+        const next = window.prompt('Enter user name for this token:', item.name ?? '');
+        if (next === null) return;
+        editBtn.disabled = true;
+        try {
+          await adminPost('/admin/update-name', { hash: item.hash, name: next.trim() });
+          await refreshList();
+        } finally {
+          editBtn.disabled = false;
+        }
+      });
+      tdName.append(nameSpan, editBtn);
+
+      const tdProg = document.createElement('td');
+      const roundsDone = item.progress?.completed
+        ? 4
+        : Math.max(0, Math.min(4, item.progress?.roundIndex ?? 0));
+      const pct = Math.round((roundsDone / 4) * 100);
+      const barWrap = document.createElement('div');
+      barWrap.className = 'admin-prog-wrap';
+      const barFill = document.createElement('div');
+      barFill.className = 'admin-prog-fill';
+      barFill.style.width = `${pct}%`;
+      barWrap.appendChild(barFill);
+      const progLabel = document.createElement('span');
+      progLabel.className = 'admin-prog-label';
+      progLabel.textContent = item.progress
+        ? `${roundsDone}/4${item.progress.playerId ? ` (${item.progress.playerId.toUpperCase()})` : ''}`
+        : '0/4';
+      tdProg.append(barWrap, progLabel);
 
       const tdIp = document.createElement('td');
       tdIp.className = 'mono';
@@ -168,7 +210,7 @@ export function setupAdminPanel(
         tdAction.textContent = '—';
       }
 
-      tr.append(tdToken, tdName, tdIp, tdLoc, tdStatus, tdAction);
+      tr.append(tdToken, tdName, tdProg, tdIp, tdLoc, tdStatus, tdAction);
       tableBody.appendChild(tr);
     }
   }

@@ -287,6 +287,7 @@ export default {
                 country: rec?.country,
                 lat: rec?.lat,
                 lon: rec?.lon,
+                progress: rec?.progress,
               };
             }),
         )
@@ -317,6 +318,28 @@ export default {
         tokens.push(token);
       }
       return json({ ok: true, tokens }, 200, request);
+    }
+
+    if (url.pathname === '/admin/update-name') {
+      if (!(await isAdmin(request, env))) {
+        return json({ ok: false, error: 'Unauthorized' }, 401, request);
+      }
+      try {
+        const body = (await request.json()) as { hash?: unknown; name?: unknown };
+        if (typeof body.hash !== 'string' || !body.hash) {
+          return json({ ok: false, error: 'Missing hash' }, 400, request);
+        }
+        const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+        const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(body.hash));
+        if (!record) {
+          return json({ ok: false, error: 'Token not found' }, 404, request);
+        }
+        record.name = name || undefined;
+        await env.SANSKARA_TOKENS_KV.put(body.hash, JSON.stringify(record));
+        return json({ ok: true }, 200, request);
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
     }
 
     if (url.pathname === '/admin/revoke') {

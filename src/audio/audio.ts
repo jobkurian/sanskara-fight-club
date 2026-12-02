@@ -510,6 +510,71 @@ export class AudioEngine {
     }
   }
 
+  voiceGrunt(gender: 'male' | 'female', kind: 'attack' | 'heavy' | 'hit' | 'ko' | 'dodge', pan = 0): void {
+    this.unlock();
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxBus) return;
+    const t = ctx.currentTime;
+    const isMale = gender === 'male';
+    const base = isMale ? 128 : 245;
+    const jitter = 1 + (Math.random() - 0.5) * 0.14;
+    const f0 = base * jitter;
+
+    const pannedOut = ctx.createStereoPanner();
+    pannedOut.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t);
+    pannedOut.connect(this.sfxBus);
+
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = isMale ? 'sawtooth' : 'triangle';
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isMale ? 540 : 960, t);
+    filter.Q.setValueAtTime(2.4, t);
+
+    let dur = 0.1;
+    let endFreq = f0 * 0.8;
+    let peak = 0.14;
+
+    if (kind === 'heavy') {
+      dur = 0.16;
+      endFreq = f0 * 0.72;
+      peak = 0.18;
+    } else if (kind === 'hit') {
+      dur = 0.14;
+      osc.frequency.setValueAtTime(f0 * 1.15, t);
+      endFreq = f0 * 0.65;
+      peak = 0.16;
+    } else if (kind === 'ko') {
+      dur = 0.36;
+      osc.frequency.setValueAtTime(f0 * 1.1, t);
+      endFreq = f0 * 0.45;
+      peak = 0.22;
+    } else if (kind === 'dodge') {
+      dur = 0.08;
+      osc.frequency.setValueAtTime(f0 * 1.05, t);
+      endFreq = f0 * 1.2;
+      peak = 0.09;
+    } else {
+      osc.frequency.setValueAtTime(f0, t);
+    }
+
+    if (kind === 'attack' || kind === 'heavy') {
+      osc.frequency.setValueAtTime(f0, t);
+    }
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t + dur);
+
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(pannedOut);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
   say(_text: string, pitch: number, _rate: number): void {
     this.unlock();
     const ctx = this.ctx;

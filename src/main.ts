@@ -541,7 +541,14 @@ class Game {
       switch (ev.type) {
         case 'hit': {
           const heavy = ev.heavy || ev.isSuper;
-          this.audio.sfx(ev.blocked ? 'block' : heavy ? 'kick' : 'punch');
+          const attacker = match.fighters[ev.by];
+          const defender = match.fighters[ev.by === 0 ? 1 : 0];
+          const atkGender = attacker.def.id === 'roy' || attacker.def.id === 'swami' ? 'male' : 'female';
+          const defGender = defender.def.id === 'roy' || defender.def.id === 'swami' ? 'male' : 'female';
+          const pan = Math.max(-0.75, Math.min(0.75, ev.x / 4));
+          this.audio.sfx(ev.blocked ? 'block' : heavy ? 'kick' : 'punch', { pan });
+          this.audio.voiceGrunt(atkGender, heavy ? 'heavy' : 'attack', pan);
+          if (!ev.blocked) this.audio.voiceGrunt(defGender, 'hit', pan);
           const color = ev.blocked ? 0x9fd8ff : heavy ? 0xffcf3f : 0xfff3c0;
           this.fx.burst(ev.x, ev.y, 0.35, color, ev.blocked ? 8 : heavy ? 34 : 14, heavy ? 6.5 : 4);
           if (!ev.blocked) this.fx.cross(ev.x, ev.y, 0.2, heavy ? 0xfff1b0 : 0xffffff);
@@ -564,15 +571,21 @@ class Game {
         }
         case 'knockdown': {
           const victim = match.fighters[ev.by === 0 ? 1 : 0];
+          const vicGender = victim.def.id === 'roy' || victim.def.id === 'swami' ? 'male' : 'female';
           this.audio.sfx('impact');
+          this.audio.voiceGrunt(vicGender, 'ko', Math.max(-0.75, Math.min(0.75, victim.x / 4)));
           this.camRig.addTrauma(0.75);
           this.fx.burst(victim.x, 0.3, 0.2, 0xffe49c, 24, 5.5);
           this.fx.text('KNOCKDOWN!', 'damage');
           break;
         }
-        case 'dodge':
+        case 'dodge': {
+          const dodger = match.fighters[ev.by];
+          const dodGender = dodger.def.id === 'roy' || dodger.def.id === 'swami' ? 'male' : 'female';
           this.audio.sfx('dodge');
+          this.audio.voiceGrunt(dodGender, 'dodge', Math.max(-0.75, Math.min(0.75, dodger.x / 4)));
           break;
+        }
         case 'whiff':
           this.audio.sfx('whiff');
           break;

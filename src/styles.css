@@ -753,11 +753,21 @@ kbd {
 .admin-btn.danger { background: rgba(214, 40, 40, 0.18); border-color: rgba(214, 40, 40, 0.5); color: #ff8e8e; padding: 6px 10px; }
 .admin-btn.danger:hover { background: rgba(214, 40, 40, 0.36); }
 .admin-btn.small-btn { padding: 6px 10px; }
-.admin-actions-cell { display: flex; gap: 6px; align-items: center; }
+.admin-actions-cell,
+.admin-name-cell,
+.admin-status-cell {
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.admin-actions-cell > *,
+.admin-name-cell > *,
+.admin-status-cell > * {
+  margin-right: 6px;
+}
 .admin-back-link { text-decoration: none; display: inline-flex; align-items: center; }
 .admin-map-link { color: var(--yellow); text-decoration: none; font-weight: 600; font-size: 12px; }
 .admin-map-link:hover { text-decoration: underline; }
-.admin-name-cell { display: flex; align-items: center; gap: 8px; }
+/* cell spacing handled above */
 .admin-prog-wrap {
   width: 96px;
   height: 8px;
@@ -783,7 +793,7 @@ kbd {
 .detail-k { color: #a99f91; font-weight: 700; letter-spacing: 0.8px; margin-right: 4px; }
 .detail-v { color: #f4efe6; }
 .admin-detail-prog { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.admin-status-cell { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+/* status cell spacing handled above */
 .badge.online { background: rgba(72, 199, 142, 0.22); color: #6ef7b2; }
 .badge.offline { background: rgba(255, 255, 255, 0.08); color: #8c8276; }
 

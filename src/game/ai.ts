@@ -48,16 +48,16 @@ interface DifficultyTuning {
 
 function difficultyForRound(round: number, isBoss: boolean): DifficultyTuning {
   if (isBoss || round >= 4) {
-    return { reactionScale: 1.45, aggressionDelta: -0.1, blockDelta: -0.14, comboChance: 0.25, dodgeChance: 0.08 };
+    return { reactionScale: 0.72, aggressionDelta: 0.12, blockDelta: 0.16, comboChance: 0.9, dodgeChance: 0.32 };
   }
   if (round === 3) {
-    return { reactionScale: 1.20, aggressionDelta: -0.05, blockDelta: -0.08, comboChance: 0.40, dodgeChance: 0.14 };
+    return { reactionScale: 0.92, aggressionDelta: 0.04, blockDelta: 0.04, comboChance: 0.78, dodgeChance: 0.22 };
   }
   if (round === 2) {
-    return { reactionScale: 1.45, aggressionDelta: -0.14, blockDelta: -0.18, comboChance: 0.25, dodgeChance: 0.08 };
+    return { reactionScale: 1.12, aggressionDelta: -0.04, blockDelta: -0.06, comboChance: 0.62, dodgeChance: 0.14 };
   }
-  // Round 1: Very approachable
-  return { reactionScale: 1.75, aggressionDelta: -0.24, blockDelta: -0.26, comboChance: 0.12, dodgeChance: 0.03 };
+  // Round 1: Competitive with real combos
+  return { reactionScale: 1.35, aggressionDelta: -0.1, blockDelta: -0.14, comboChance: 0.44, dodgeChance: 0.08 };
 }
 
 /**
@@ -118,14 +118,17 @@ export function aiInput(
     Math.min(0.65, diff.dodgeChance + (self.def.id === 'valli' ? 0.14 : isBoss ? 0.08 : 0)),
   );
 
-  // Active combo chaining when our attack just landed (boss chains slowly/rarely).
+  // Active combo chaining when our attack just landed (efficient 2-3 hit varied strings)
   if (self.state === 'attack' && self.attack && self.hasHit && self.comboCount < brain.comboTarget) {
     const a = self.attack;
-    const readyToChain = isBoss ? self.t >= a.startup + a.active + a.recovery * 0.55 : self.t >= a.startup + a.active;
+    const readyToChain = self.t >= a.startup + a.active * 0.65;
     if (readyToChain && rand() < diff.comboChance) {
-      // Alternate punch -> kick or punch -> punch -> kick
-      const nextMove = a.type === 'punch' && (self.comboCount >= 2 || rand() < 0.65) ? 'kick' : 'punch';
-      if (!(self.lastAttackType === nextMove && self.repeatCount >= 1)) {
+      // Varied combo: punch -> punch -> kick or punch -> kick -> punch
+      let nextMove: 'punch' | 'kick' = a.type === 'punch' && (self.comboCount >= 2 || rand() < 0.6) ? 'kick' : 'punch';
+      if (self.lastAttackType === nextMove && self.repeatCount >= 1) {
+        nextMove = nextMove === 'punch' ? 'kick' : 'punch';
+      }
+      if (!self.prev[nextMove]) {
         input[nextMove] = true;
         brain.comboStep += 1;
         return input;
@@ -187,7 +190,7 @@ export function aiInput(
   if (brain.think <= 0 && brain.intent !== 'attack' && brain.intent !== 'super') {
     brain.think = Math.max(0.07, cfg.think * diff.reactionScale * (0.75 + rand() * 0.5));
     brain.reaction = Math.max(brain.reaction, cfg.reaction * diff.reactionScale * (0.7 + rand() * 0.55));
-    brain.comboTarget = rand() < diff.comboChance ? (isBoss ? 3 : 2 + (rand() < 0.45 ? 1 : 0)) : 1;
+    brain.comboTarget = rand() < diff.comboChance ? (isBoss ? 4 : 3) : 2;
 
     if (superReady) {
       const reach = power.range * 0.94;

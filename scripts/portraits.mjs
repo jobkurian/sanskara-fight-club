@@ -52,8 +52,9 @@ for (const id of IDS) {
   const sheet = w / h > 1.35;
 
   // Reference sheets are 3 full-body poses + 1 head close-up on the right.
+  const rightStart = id === 'swami' ? 0.70 : 0.64;
   const panel = sheet
-    ? { left: Math.round(w * 0.64), top: 0, width: Math.round(w * 0.36), height: h }
+    ? { left: Math.round(w * rightStart), top: 0, width: Math.round(w * (1 - rightStart)), height: h }
     : { left: 0, top: 0, width: w, height: h };
 
   // Card bust: head and a little neck, sized to the panel.

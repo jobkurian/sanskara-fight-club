@@ -529,98 +529,205 @@ export function buildCharacter(def: CharacterDef): Rig {
   head.position.y = 0.315;
   neck.add(head);
 
-  const skull = add(head, sphere(0.2, 28, 22), skin);
-  skull.scale.set(0.73, 0.89, 0.64);
-  add(head, sphere(0.032, 8, 6), skin, -0.195, -0.01, 0);
-  add(head, sphere(0.032, 8, 6), skin, 0.195, -0.01, 0);
+  let browL!: THREE.Mesh;
+  let browR!: THREE.Mesh;
+  let mouthObj!: THREE.Mesh;
 
-  for (const sx of [-1, 1]) {
-    const eye = add(head, sphere(0.047, 10, 8), white, sx * 0.073, 0.03, 0.165);
-    eye.scale.set(1, 1, 0.6);
-    add(head, sphere(0.023, 8, 6), dark, sx * 0.076, 0.03, 0.196);
-  }
-  const browL = add(head, box(0.082, 0.015, 0.016), hairMat, -0.072, 0.085, 0.184);
-  const browR = add(head, box(0.082, 0.015, 0.016), hairMat, 0.072, 0.085, 0.184);
-  const nose = add(head, new THREE.ConeGeometry(0.036, 0.07, 7), skin, 0, -0.002, 0.2);
-  nose.rotation.x = Math.PI / 2;
-  const mouthObj = add(head, box(0.078, 0.022, 0.02), lipMat, 0, -0.078, 0.19);
-  if (def.features.bindi) add(head, sphere(0.016, 8, 6), redBindi, 0, 0.095, 0.185);
-
-  const capOffsetZ = def.id === 'roy' || def.id === 'swami' ? -0.075 : -0.052;
-  const cap = add(head, new THREE.SphereGeometry(0.2, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, 0, 0.035, capOffsetZ);
-  cap.scale.set(0.98, 1.0, 0.9);
-  add(head, sphere(0.17, 16, 12), hairMat, 0, -0.01, -0.082).scale.set(0.94, 1.0, 0.86);
-
-  if (def.features.bun) {
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const curl = add(
-        head,
-        sphere(0.068, 10, 8),
-        hairMat,
-        Math.cos(a) * 0.048,
-        -0.06 + Math.sin(a) * 0.055,
-        -0.215 - (i % 2) * 0.025,
-      );
-      curl.scale.set(1.0, 1.15, 0.9);
+  if (def.id === 'swami') {
+    // Physically 3D-modelled head & face for King Swami (matching reference photo)
+    const headGeo = new THREE.SphereGeometry(0.198, 32, 26);
+    const hPos = headGeo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < hPos.count; i++) {
+      let x = hPos.getX(i);
+      let y = hPos.getY(i);
+      let z = hPos.getZ(i);
+      const nx = x / 0.198;
+      const ny = y / 0.198;
+      const nz = z / 0.198;
+      // Narrower cheeks/jaw below eye line, fuller cranium above
+      if (ny < 0) {
+        x *= 1 - Math.abs(ny) * 0.18;
+        z *= 1 - Math.abs(ny) * 0.1;
+      } else {
+        x *= 1 + ny * 0.04;
+      }
+      // Subtle brow ridge & cheekbones
+      if (nz > 0.25 && ny > 0.08 && ny < 0.38) z += 0.012;
+      if (nz > 0.3 && ny > -0.25 && ny < 0.05 && Math.abs(nx) > 0.25) z += 0.01;
+      // Chin projection
+      if (nz > 0.2 && ny < -0.6) z += 0.014;
+      hPos.setXYZ(i, x * 0.78, y * 0.94, z * 0.86);
     }
-    add(head, sphere(0.085, 12, 10), hairMat, 0, -0.02, -0.2);
-  }
-  if (def.features.ponytail) {
-    const tailGroup = new THREE.Group();
-    tailGroup.position.set(0, -0.02, -0.21);
-    head.add(tailGroup);
-    add(tailGroup, sphere(0.075, 10, 8), hairMat, 0, 0, 0);
-    add(tailGroup, new THREE.TorusGeometry(0.05, 0.012, 6, 12), accentMat, 0, -0.05, 0).rotation.x = Math.PI / 2;
-    const tail = add(tailGroup, new THREE.CapsuleGeometry(0.048, 0.28, 8, 10), hairMat, 0, -0.2, 0);
-    tail.rotation.x = -0.22;
-    cloth.hairTail = tailGroup;
-  }
-  if (def.features.longHair) {
+    headGeo.computeVertexNormals();
+    add(head, headGeo, skin);
+
+    // 3D Ears
     for (const sx of [-1, 1]) {
-      const sideLock = add(head, new THREE.CapsuleGeometry(0.055, 0.34, 8, 10), hairMat, sx * 0.175, -0.17, -0.06);
-      sideLock.rotation.z = sx * 0.08;
-      sideLock.scale.z = 0.85;
+      const ear = add(head, sphere(0.032, 10, 8), skin, sx * 0.16, -0.008, -0.005);
+      ear.scale.set(0.45, 1.15, 0.75);
     }
-    const hairBack = new THREE.Group();
-    hairBack.position.set(0, -0.04, -0.15);
-    head.add(hairBack);
-    for (let i = -1; i <= 1; i++) {
-      const backLock = add(hairBack, new THREE.CapsuleGeometry(0.075, 0.38, 8, 10), hairMat, i * 0.075, -0.18, -0.02);
-      backLock.rotation.x = -0.1;
-    }
-    cloth.hairTail = hairBack;
-  }
-  if (def.features.moustache) {
-    add(head, new THREE.CapsuleGeometry(0.016, 0.09, 6, 8), hairMat, 0, -0.046, 0.188).rotation.z = Math.PI / 2;
-  }
-  if (def.features.beard) {
-    const beard = add(head, sphere(0.155, 16, 12), hairMat, 0, -0.115, 0.038);
-    beard.scale.set(0.95, 0.9, 0.86);
-    add(head, new THREE.CapsuleGeometry(0.018, 0.1, 6, 8), hairMat, 0, -0.042, 0.19).rotation.z = Math.PI / 2;
-  }
-  if (def.features.glasses) {
-    const frameMat = mk(def.id === 'rajan' ? 0x8e959d : 0x24262b, 0.3, 0.7);
+
+    // 3D Eyes (sclera, dark-brown iris, pupil, catchlight, upper eyelid)
+    const irisMat = mk(0x3a2013, 0.3, 0.08);
+    const lidMat = mk(0x7c5036, 0.8);
     for (const sx of [-1, 1]) {
-      const rim = add(head, box(0.082, 0.044, 0.008), frameMat, sx * 0.075, 0.03, 0.194);
-      rim.scale.y = 0.85;
-      add(head, box(0.018, 0.008, 0.035), frameMat, sx * 0.135, 0.032, 0.168);
+      const eye = add(head, sphere(0.031, 12, 10), white, sx * 0.06, 0.025, 0.145);
+      eye.scale.set(1.12, 0.82, 0.65);
+      add(head, sphere(0.018, 10, 8), irisMat, sx * 0.06, 0.025, 0.16);
+      add(head, sphere(0.01, 8, 6), dark, sx * 0.06, 0.025, 0.168);
+      add(head, sphere(0.004, 6, 6), white, sx * 0.064, 0.03, 0.174);
+      const lid = add(head, new THREE.SphereGeometry(0.033, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45), lidMat, sx * 0.06, 0.029, 0.146);
+      lid.scale.set(1.15, 0.85, 0.7);
+      lid.rotation.x = -0.2;
     }
-    add(head, box(0.042, 0.008, 0.008), frameMat, 0, 0.034, 0.196);
+
+    // Expressive 3D eyebrows
+    browL = add(head, new THREE.CapsuleGeometry(0.009, 0.052, 6, 8), hairMat, -0.06, 0.068, 0.158);
+    browL.rotation.z = Math.PI / 2 + 0.06;
+    browR = add(head, new THREE.CapsuleGeometry(0.009, 0.052, 6, 8), hairMat, 0.06, 0.068, 0.158);
+    browR.rotation.z = Math.PI / 2 - 0.06;
+
+    // Sculpted 3D Nose (bridge + rounded tip + nostril wings)
+    const bridge = add(head, new THREE.CapsuleGeometry(0.013, 0.044, 6, 8), skin, 0, 0.006, 0.168);
+    bridge.rotation.x = -0.35;
+    add(head, sphere(0.02, 10, 8), skin, 0, -0.022, 0.184);
+    for (const sx of [-1, 1]) {
+      add(head, sphere(0.012, 8, 6), skin, sx * 0.015, -0.026, 0.174);
+    }
+
+    // 3D Mouth + teeth hint
+    add(head, box(0.048, 0.012, 0.012), mk(0xf4eee4, 0.5), 0, -0.068, 0.158);
+    mouthObj = add(head, new THREE.CapsuleGeometry(0.009, 0.048, 6, 8), lipMat, 0, -0.072, 0.162);
+    mouthObj.rotation.z = Math.PI / 2;
+
+    // 3D Beard, Moustache & Soul-Patch (matching photo's exact grooming)
+    const beardMat = mk(0x1e1918, 0.82, 0.02);
+    // Moustache
+    const stache = add(head, new THREE.CapsuleGeometry(0.014, 0.068, 6, 10), beardMat, 0, -0.048, 0.166);
+    stache.rotation.z = Math.PI / 2;
+    for (const sx of [-1, 1]) {
+      const wing = add(head, new THREE.CapsuleGeometry(0.011, 0.028, 6, 8), beardMat, sx * 0.046, -0.06, 0.156);
+      wing.rotation.z = sx * 0.45;
+    }
+    // Soul-patch under center of lower lip
+    add(head, sphere(0.015, 8, 6), beardMat, 0, -0.095, 0.16);
+    // Jawline & chin beard
+    const jawBeard = add(head, sphere(0.145, 20, 16), beardMat, 0, -0.098, 0.036);
+    jawBeard.scale.set(0.84, 0.68, 0.86);
+    const chinBeard = add(head, sphere(0.075, 14, 10), beardMat, 0, -0.148, 0.088);
+    chinBeard.scale.set(0.92, 0.72, 0.85);
+    for (const sx of [-1, 1]) {
+      const sideburn = add(head, new THREE.CapsuleGeometry(0.016, 0.085, 6, 8), beardMat, sx * 0.132, -0.03, 0.055);
+      sideburn.rotation.x = 0.28;
+    }
+
+    // Receding hairline & hair (open forehead, thick temples & back, fits under crown)
+    const swamiCap = add(head, new THREE.SphereGeometry(0.168, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat, 0, 0.042, -0.045);
+    swamiCap.scale.set(0.95, 0.98, 0.92);
+    add(head, sphere(0.152, 18, 14), hairMat, 0, -0.005, -0.055).scale.set(0.92, 1.0, 0.88);
+    for (const sx of [-1, 1]) {
+      add(head, sphere(0.045, 10, 8), hairMat, sx * 0.125, 0.055, 0.015).scale.set(0.65, 1.1, 1.2);
+    }
+
+    // 3D Half-Rim Rectangular Glasses (gunmetal top frame, bridge, temple arms, translucent lenses)
+    const frameMat = mk(0x222428, 0.25, 0.75);
+    const lensMat = mk(0xdff2ff, 0.08, 0.1, { transparent: true, opacity: 0.2, depthWrite: false });
+    for (const sx of [-1, 1]) {
+      add(head, box(0.068, 0.008, 0.01), frameMat, sx * 0.058, 0.048, 0.176); // top rim
+      add(head, box(0.007, 0.02, 0.008), frameMat, sx * 0.09, 0.038, 0.175); // outer corner hinge
+      add(head, box(0.008, 0.008, 0.155), frameMat, sx * 0.118, 0.038, 0.095); // temple arm to ear
+      add(head, box(0.064, 0.036, 0.004), lensMat, sx * 0.058, 0.03, 0.175); // glass lens
+    }
+    add(head, box(0.034, 0.007, 0.008), frameMat, 0, 0.046, 0.177); // nose bridge
+  } else {
+    const skull = add(head, sphere(0.2, 28, 22), skin);
+    skull.scale.set(0.73, 0.89, 0.64);
+    add(head, sphere(0.032, 8, 6), skin, -0.195, -0.01, 0);
+    add(head, sphere(0.032, 8, 6), skin, 0.195, -0.01, 0);
+
+    for (const sx of [-1, 1]) {
+      const eye = add(head, sphere(0.047, 10, 8), white, sx * 0.073, 0.03, 0.165);
+      eye.scale.set(1, 1, 0.6);
+      add(head, sphere(0.023, 8, 6), dark, sx * 0.076, 0.03, 0.196);
+    }
+    browL = add(head, box(0.082, 0.015, 0.016), hairMat, -0.072, 0.085, 0.184);
+    browR = add(head, box(0.082, 0.015, 0.016), hairMat, 0.072, 0.085, 0.184);
+    const nose = add(head, new THREE.ConeGeometry(0.036, 0.07, 7), skin, 0, -0.002, 0.2);
+    nose.rotation.x = Math.PI / 2;
+    mouthObj = add(head, box(0.078, 0.022, 0.02), lipMat, 0, -0.078, 0.19);
+    if (def.features.bindi) add(head, sphere(0.016, 8, 6), redBindi, 0, 0.095, 0.185);
+
+    const capOffsetZ = def.id === 'roy' ? -0.075 : -0.052;
+    const cap = add(head, new THREE.SphereGeometry(0.2, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, 0, 0.035, capOffsetZ);
+    cap.scale.set(0.98, 1.0, 0.9);
+    add(head, sphere(0.17, 16, 12), hairMat, 0, -0.01, -0.082).scale.set(0.94, 1.0, 0.86);
+
+    if (def.features.bun) {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const curl = add(
+          head,
+          sphere(0.068, 10, 8),
+          hairMat,
+          Math.cos(a) * 0.048,
+          -0.06 + Math.sin(a) * 0.055,
+          -0.215 - (i % 2) * 0.025,
+        );
+        curl.scale.set(1.0, 1.15, 0.9);
+      }
+      add(head, sphere(0.085, 12, 10), hairMat, 0, -0.02, -0.2);
+    }
+    if (def.features.ponytail) {
+      const tailGroup = new THREE.Group();
+      tailGroup.position.set(0, -0.02, -0.21);
+      head.add(tailGroup);
+      add(tailGroup, sphere(0.075, 10, 8), hairMat, 0, 0, 0);
+      add(tailGroup, new THREE.TorusGeometry(0.05, 0.012, 6, 12), accentMat, 0, -0.05, 0).rotation.x = Math.PI / 2;
+      const tail = add(tailGroup, new THREE.CapsuleGeometry(0.048, 0.28, 8, 10), hairMat, 0, -0.2, 0);
+      tail.rotation.x = -0.22;
+      cloth.hairTail = tailGroup;
+    }
+    if (def.features.longHair) {
+      for (const sx of [-1, 1]) {
+        const sideLock = add(head, new THREE.CapsuleGeometry(0.055, 0.34, 8, 10), hairMat, sx * 0.175, -0.17, -0.06);
+        sideLock.rotation.z = sx * 0.08;
+        sideLock.scale.z = 0.85;
+      }
+      const hairBack = new THREE.Group();
+      hairBack.position.set(0, -0.04, -0.15);
+      head.add(hairBack);
+      for (let i = -1; i <= 1; i++) {
+        const backLock = add(hairBack, new THREE.CapsuleGeometry(0.075, 0.38, 8, 10), hairMat, i * 0.075, -0.18, -0.02);
+        backLock.rotation.x = -0.1;
+      }
+      cloth.hairTail = hairBack;
+    }
+    if (def.features.moustache) {
+      add(head, new THREE.CapsuleGeometry(0.016, 0.09, 6, 8), hairMat, 0, -0.046, 0.188).rotation.z = Math.PI / 2;
+    }
+    if (def.features.glasses) {
+      const frameMat = mk(def.id === 'rajan' ? 0x8e959d : 0x24262b, 0.3, 0.7);
+      for (const sx of [-1, 1]) {
+        const rim = add(head, box(0.082, 0.044, 0.008), frameMat, sx * 0.075, 0.03, 0.194);
+        rim.scale.y = 0.85;
+        add(head, box(0.018, 0.008, 0.035), frameMat, sx * 0.135, 0.032, 0.168);
+      }
+      add(head, box(0.042, 0.008, 0.008), frameMat, 0, 0.034, 0.196);
+    }
+
+    // Personal earrings
+    if (def.id === 'rajan') {
+      for (const sx of [-1, 1]) add(head, sphere(0.016, 8, 6), mk(0xf7f4ea, 0.25, 0.2), sx * 0.2, -0.075, 0.01);
+    }
+    if (def.id === 'sunitha' || def.id === 'valli') {
+      const earMat = def.id === 'valli' ? mk(0xf6c96b, 0.25, 0.7) : mk(0xd8dde2, 0.3, 0.6);
+      for (const sx of [-1, 1]) add(head, sphere(0.015, 8, 6), earMat, sx * 0.2, -0.08, 0.01);
+    }
   }
 
-  // Personal earrings
-  if (def.id === 'rajan') {
-    for (const sx of [-1, 1]) add(head, sphere(0.016, 8, 6), mk(0xf7f4ea, 0.25, 0.2), sx * 0.2, -0.075, 0.01);
-  }
-  if (def.id === 'sunitha' || def.id === 'valli') {
-    const earMat = def.id === 'valli' ? mk(0xf6c96b, 0.25, 0.7) : mk(0xd8dde2, 0.3, 0.6);
-    for (const sx of [-1, 1]) add(head, sphere(0.015, 8, 6), earMat, sx * 0.2, -0.08, 0.01);
-  }
-
-  // Photo face shell wrapped cleanly over sculpted skull
+  // Photo face shell wrapped cleanly over sculpted skull (skipped for King Swami who has a full 3D face)
   const faceTex = faceTextures.get(def.id);
-  if (faceTex) {
+  if (faceTex && def.id !== 'swami') {
     head.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
@@ -1526,7 +1633,15 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
   rig.root.rotation.y = yaw + (targetYaw - yaw) * Math.min(1, dt * 13);
 
   // Expressive brow & mouth overrides during shouts/hits
-  rig.mouthObj.visible = shoutOpen && !faceTextures.has(defKey(rig));
+  if (rig.def.id === 'swami') {
+    rig.mouthObj.visible = true;
+    rig.mouthObj.scale.set(1, shoutOpen ? 2.2 : 1.0, 1);
+    const angry = f.state === 'attack' || f.state === 'super';
+    rig.browL.rotation.z = Math.PI / 2 + (angry ? 0.24 : 0.06);
+    rig.browR.rotation.z = Math.PI / 2 - (angry ? 0.24 : 0.06);
+  } else {
+    rig.mouthObj.visible = shoutOpen && !faceTextures.has(defKey(rig));
+  }
   const superKind = f.state === 'super' ? f.def.power.kind : '';
   if (rig.props.gauntlet) rig.props.gauntlet.visible = superKind === 'smash';
   if (rig.props.orbs) rig.props.orbs.visible = superKind === 'shock';

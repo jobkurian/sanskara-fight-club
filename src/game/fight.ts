@@ -155,25 +155,25 @@ export function attackFor(f: Fighter, type: 'punch' | 'kick'): AttackDef {
     return {
       type,
       name: f.def.punchName,
-      startup: isBoss ? 0.28 : 0.12,
+      startup: isBoss ? 0.17 : 0.12,
       active: 0.10,
-      recovery: isBoss ? 0.45 : 0.24,
+      recovery: isBoss ? 0.27 : 0.24,
       reach: 1.46,
       damage: 6,
       knockback: 1.25,
-      cooldown: isBoss ? 0.22 : 0.05,
+      cooldown: isBoss ? 0.08 : 0.05,
     };
   }
   return {
     type,
     name: f.def.kickName,
-    startup: isBoss ? 0.42 : 0.20,
+    startup: isBoss ? 0.26 : 0.20,
     active: 0.12,
-    recovery: isBoss ? 0.62 : 0.36,
+    recovery: isBoss ? 0.38 : 0.36,
     reach: 1.85,
     damage: 10,
     knockback: 4.1,
-    cooldown: isBoss ? 0.28 : 0.08,
+    cooldown: isBoss ? 0.11 : 0.08,
   };
 }
 

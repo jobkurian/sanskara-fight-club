@@ -555,7 +555,7 @@ class Game {
     this.ui.show('ending');
     this.ui.endingLine(1);
     this.audio.music('ending');
-    this.audio.say('Arey betaaa! Ni adipose ahnello!', 0.7, 0.92);
+    this.audio.say('Arey betaaa! Ni adipoli ahnello!', 0.7, 0.92);
     this.audio.sfx('impact');
     this.fx.flash();
     this.camRig.addTrauma(0.8);

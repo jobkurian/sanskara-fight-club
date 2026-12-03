@@ -649,8 +649,10 @@ export function buildCharacter(def: CharacterDef): Rig {
   // Expressive 3D eyebrows
   const browL = add(head, new THREE.CapsuleGeometry(isMale ? 0.009 : 0.007, 0.05, 6, 8), hairMat, -0.058, 0.068, 0.158);
   browL.rotation.z = Math.PI / 2 + 0.06;
+  browL.userData.baseRotZ = Math.PI / 2;
   const browR = add(head, new THREE.CapsuleGeometry(isMale ? 0.009 : 0.007, 0.05, 6, 8), hairMat, 0.058, 0.068, 0.158);
   browR.rotation.z = Math.PI / 2 - 0.06;
+  browR.userData.baseRotZ = Math.PI / 2;
 
   // Sculpted 3D Nose (bridge + rounded tip + nostril wings)
   const bridge = add(head, new THREE.CapsuleGeometry(0.012, 0.042, 6, 8), skin, 0, 0.006, 0.167);
@@ -1654,8 +1656,10 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
   rig.mouthObj.visible = true;
   rig.mouthObj.scale.set(1, shoutOpen ? 2.2 : 1.0, 1);
   const angry = f.state === 'attack' || f.state === 'super';
-  rig.browL.rotation.z = Math.PI / 2 + (angry ? 0.24 : 0.06);
-  rig.browR.rotation.z = Math.PI / 2 - (angry ? 0.24 : 0.06);
+  const baseL = typeof rig.browL.userData.baseRotZ === 'number' ? rig.browL.userData.baseRotZ : 0;
+  const baseR = typeof rig.browR.userData.baseRotZ === 'number' ? rig.browR.userData.baseRotZ : 0;
+  rig.browL.rotation.z = baseL + (angry ? 0.24 : 0.06);
+  rig.browR.rotation.z = baseR - (angry ? 0.24 : 0.06);
   const superKind = f.state === 'super' ? f.def.power.kind : '';
   if (rig.props.gauntlet) rig.props.gauntlet.visible = superKind === 'smash';
   if (rig.props.orbs) rig.props.orbs.visible = superKind === 'shock';

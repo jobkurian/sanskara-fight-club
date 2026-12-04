@@ -1203,6 +1203,8 @@ class Game {
           this.startRound();
         } else if (act === 'swami') {
           this.launchDevMode('swami');
+        } else if (act === 'export-map') {
+          void this.exportArenaGlb();
         } else if (act === 'ending') {
           this.debugEnding();
         }
@@ -1229,6 +1231,30 @@ class Game {
     }
 
     this.startRound();
+  }
+
+  private async exportArenaGlb(): Promise<void> {
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+    const exporter = new GLTFExporter();
+    exporter.parse(
+      this.arena.group,
+      (result) => {
+        const blob =
+          result instanceof ArrayBuffer
+            ? new Blob([result], { type: 'model/gltf-binary' })
+            : new Blob([JSON.stringify(result)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = result instanceof ArrayBuffer ? 'sanskara-arena.glb' : 'sanskara-arena.gltf';
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      (err) => {
+        console.error('Map export failed:', err);
+      },
+      { binary: true },
+    );
   }
 
   private debugEnding(): void {

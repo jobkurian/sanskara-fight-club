@@ -240,11 +240,11 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
 
         if (res.ok && data.ok && data.hash) {
           gate.classList.add('hidden');
-          const firstName = await promptFirstName();
+          const { firstName, instagram } = await promptIdentity();
           await fetch(`${API_BASE}/verify-name`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token, hash: data.hash, firstName }),
+            body: JSON.stringify({ token, hash: data.hash, firstName, instagram }),
           }).catch(() => {});
           markBrowserUnlocked(firstName, data.hash);
           startHeartbeat(data.hash);

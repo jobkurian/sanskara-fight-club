@@ -209,7 +209,7 @@ export class AudioEngine {
     }
   }
 
-  private startAudioTrack(track: 'boss' | 'fight', clipKey: 'boss-bgm' | 'fight-bgm', gainLevel: number): void {
+  private startAudioTrack(track: 'boss' | 'fight' | 'menu', clipKey: 'boss-bgm' | 'fight-bgm', gainLevel: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus || this.audioTrackSource || this.audioTrackLoading === track) return;
     const cached = this.decodedClips.get(clipKey);
@@ -619,7 +619,7 @@ export class AudioEngine {
       }
       return;
     }
-    if (name === 'boss' || name === 'fight') {
+    if (name === 'boss' || name === 'fight' || name === 'menu') {
       if (this.timer !== null) {
         window.clearInterval(this.timer);
         this.timer = null;

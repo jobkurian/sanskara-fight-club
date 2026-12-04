@@ -22,6 +22,7 @@ interface TokenRecord {
   lat?: string;
   lon?: string;
   lastSeen?: string;
+  points?: number;
   progress?: TokenProgress;
 }
 
@@ -88,6 +89,7 @@ function parseRecord(raw: string | null): TokenRecord | null {
         lat: typeof parsed.lat === 'string' ? parsed.lat : undefined,
         lon: typeof parsed.lon === 'string' ? parsed.lon : undefined,
         lastSeen: typeof parsed.lastSeen === 'string' ? parsed.lastSeen : undefined,
+        points: typeof parsed.points === 'number' ? parsed.points : undefined,
         progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : undefined,
       };
     }
@@ -117,6 +119,26 @@ export default {
       const raw = await env.SANSKARA_TOKENS_KV.get(CONFIG_GATE_KEY);
       const enabled = raw !== 'false';
       return json({ ok: true, enabled }, 200, request);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/leaderboard') {
+      const listed = await env.SANSKARA_TOKENS_KV.list({ limit: 1000 });
+      const entries: Array<{ name: string; instagram?: string; points: number }> = [];
+      for (const k of listed.keys) {
+        if (k.name.startsWith('__config:')) continue;
+        const rec = parseRecord(await env.SANSKARA_TOKENS_KV.get(k.name));
+        if (!rec || rec.status === 'master') continue;
+        const pts = rec.points ?? 0;
+        if (rec.status === 'used' || pts > 0) {
+          entries.push({
+            name: rec.name || 'Anonymous',
+            instagram: rec.instagram,
+            points: pts,
+          });
+        }
+      }
+      entries.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+      return json({ ok: true, entries: entries.slice(0, 50) }, 200, request);
     }
 
     if (request.method !== 'POST') {
@@ -281,6 +303,27 @@ export default {
       return json({ ok: true }, 200, request);
     }
 
+    if (url.pathname === '/points/add') {
+      let hash = '';
+      let delta = 0;
+      try {
+        const body = (await request.json()) as { hash?: unknown; delta?: unknown };
+        if (typeof body.hash === 'string') hash = body.hash.trim();
+        if (typeof body.delta === 'number' && Number.isFinite(body.delta)) {
+          delta = Math.max(0, Math.min(10, Math.floor(body.delta)));
+        }
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+      if (!hash || delta <= 0) return json({ ok: false, error: 'Invalid hash or delta' }, 400, request);
+      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      if (!record) return json({ ok: false, error: 'Account not found' }, 404, request);
+      if (record.status === 'master') return json({ ok: true, points: 0, excluded: true }, 200, request);
+      record.points = (record.points ?? 0) + delta;
+      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+      return json({ ok: true, points: record.points }, 200, request);
+    }
+
     if (url.pathname === '/admin/config') {
       if (!(await isAdmin(request, env))) {
         return json({ ok: false, error: 'Unauthorized' }, 401, request);
@@ -323,6 +366,7 @@ export default {
                 lat: rec?.lat,
                 lon: rec?.lon,
                 lastSeen: rec?.lastSeen,
+                points: rec?.points ?? 0,
                 progress: rec?.progress,
               };
             }),
@@ -373,6 +417,29 @@ export default {
         record.name = name || undefined;
         await env.SANSKARA_TOKENS_KV.put(body.hash, JSON.stringify(record));
         return json({ ok: true }, 200, request);
+      } catch {
+        return json({ ok: false, error: 'Invalid request body' }, 400, request);
+      }
+    }
+
+    if (url.pathname === '/admin/add-points') {
+      if (!(await isAdmin(request, env))) {
+        return json({ ok: false, error: 'Unauthorized' }, 401, request);
+      }
+      try {
+        const body = (await request.json()) as { hash?: unknown; delta?: unknown };
+        if (typeof body.hash !== 'string' || !body.hash) {
+          return json({ ok: false, error: 'Missing hash' }, 400, request);
+        }
+        if (typeof body.delta !== 'number' || !Number.isFinite(body.delta)) {
+          return json({ ok: false, error: 'Invalid delta' }, 400, request);
+        }
+        const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(body.hash));
+        if (!record) return json({ ok: false, error: 'Token not found' }, 404, request);
+        if (record.status === 'master') return json({ ok: false, error: 'Master token is excluded' }, 400, request);
+        record.points = Math.max(0, (record.points ?? 0) + Math.floor(body.delta));
+        await env.SANSKARA_TOKENS_KV.put(body.hash, JSON.stringify(record));
+        return json({ ok: true, points: record.points }, 200, request);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }

@@ -53,6 +53,37 @@ export async function saveAccountProgress(progress: AccountProgress): Promise<vo
   }
 }
 
+export async function addAccountPoints(delta: number): Promise<void> {
+  const hash = getStoredTokenHash();
+  if (!hash || delta <= 0) return;
+  try {
+    await fetch(`${API_BASE}/points/add`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hash, delta }),
+    });
+  } catch {
+    // Ignore offline errors
+  }
+}
+
+export interface LeaderboardEntry {
+  name: string;
+  instagram?: string;
+  points: number;
+}
+
+export async function fetchLeaderboard(): Promise<LeaderboardEntry[]> {
+  try {
+    const res = await fetch(`${API_BASE}/leaderboard`);
+    if (!res.ok) return [];
+    const data = (await res.json()) as { ok?: boolean; entries?: LeaderboardEntry[] };
+    return data.ok && Array.isArray(data.entries) ? data.entries : [];
+  } catch {
+    return [];
+  }
+}
+
 function consumeDevLaunch(): DevLaunchMode | null {
   try {
     const val = sessionStorage.getItem(DEV_LAUNCH_KEY);

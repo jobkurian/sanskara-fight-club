@@ -10,7 +10,7 @@ import { buildCampaign } from './game/campaign';
 import type { CharacterDef, FighterId, InputState } from './game/types';
 import { Input } from './core/input';
 import { LobbyClient, type LobbyMessage, type MatchSnapshot } from './core/multiplayer';
-import { requireAccessToken, loadAccountProgress, saveAccountProgress } from './core/auth';
+import { requireAccessToken, loadAccountProgress, saveAccountProgress, addAccountPoints, fetchLeaderboard } from './core/auth';
 import type { DevLaunchMode } from './core/admin';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { AudioEngine } from './audio/audio';
@@ -245,6 +245,7 @@ class Game {
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
     this.setupLobby();
+    this.setupLeaderboard();
     this.setupDebug();
     this.setupScreenshotShield();
     this.toTitle();
@@ -735,6 +736,7 @@ class Game {
     const opponentId = this.campaign[this.roundIndex] ?? 'swami';
 
     if (won) {
+      void addAccountPoints(opponentId === 'swami' ? 5 : 2);
       this.audio.music('victory');
       this.audio.sfx('win');
       this.carryHp = Math.min(
@@ -838,6 +840,44 @@ class Game {
       const id = map[e.code];
       if (id) this.selectCharacter(id);
     }
+  }
+
+  private setupLeaderboard(): void {
+    const btnOpen = document.getElementById('btnLeaderboard');
+    const btnBack = document.getElementById('btnLeaderboardBack');
+    const tbody = document.getElementById('leaderboardBody');
+
+    btnOpen?.addEventListener('click', async () => {
+      this.audio.unlock();
+      this.audio.sfx('ui');
+      this.ui.show('leaderboard');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="4">Loading...</td></tr>';
+      const entries = await fetchLeaderboard();
+      if (!entries.length) {
+        tbody.innerHTML = '<tr><td colspan="4">No scores yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = '';
+      entries.forEach((e, idx) => {
+        const tr = document.createElement('tr');
+        const tdRank = document.createElement('td');
+        tdRank.textContent = String(idx + 1);
+        const tdName = document.createElement('td');
+        tdName.textContent = e.name;
+        const tdIg = document.createElement('td');
+        tdIg.textContent = e.instagram ? `@${e.instagram}` : '—';
+        const tdPts = document.createElement('td');
+        tdPts.textContent = String(e.points);
+        tr.append(tdRank, tdName, tdIg, tdPts);
+        tbody.appendChild(tr);
+      });
+    });
+
+    btnBack?.addEventListener('click', () => {
+      this.audio.sfx('ui');
+      this.ui.show('title');
+    });
   }
 
   private setupLobby(): void {

@@ -13,6 +13,7 @@ interface TokenItem {
   lat?: string;
   lon?: string;
   lastSeen?: string;
+  points?: number;
   progress?: {
     playerId?: string;
     roundIndex?: number;
@@ -208,7 +209,37 @@ export function setupAdminPanel(
       progK.textContent = 'PROGRESS:';
       progItem.append(progK, barWrap, progLabel);
 
-      detailGrid.append(usedItem, progItem, igItem, ipItem, locItem);
+      const ptsItem = document.createElement('div');
+      ptsItem.className = 'admin-detail-prog';
+      const ptsK = document.createElement('span');
+      ptsK.className = 'detail-k';
+      ptsK.textContent = 'POINTS:';
+      const ptsV = document.createElement('span');
+      ptsV.className = 'detail-v';
+      ptsV.textContent = String(item.points ?? 0);
+      ptsItem.append(ptsK, ptsV);
+      if (item.status !== 'master') {
+        const addPtsBtn = document.createElement('button');
+        addPtsBtn.type = 'button';
+        addPtsBtn.className = 'admin-btn small-btn';
+        addPtsBtn.textContent = '+ POINTS';
+        addPtsBtn.addEventListener('click', async () => {
+          const raw = window.prompt('Enter points to add (can be negative to subtract):', '2');
+          if (raw === null) return;
+          const delta = Number(raw);
+          if (!Number.isFinite(delta) || delta === 0) return;
+          addPtsBtn.disabled = true;
+          try {
+            await adminPost('/admin/add-points', { hash: item.hash, delta: Math.trunc(delta) });
+            await refreshList();
+          } finally {
+            addPtsBtn.disabled = false;
+          }
+        });
+        ptsItem.appendChild(addPtsBtn);
+      }
+
+      detailGrid.append(usedItem, progItem, ptsItem, igItem, ipItem, locItem);
       detailTd.appendChild(detailGrid);
       detailTr.appendChild(detailTd);
 

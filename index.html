@@ -122,8 +122,10 @@
             <p class="tag">A classroom. A boxing ring. Zero professional behaviour.</p>
             <div class="menu">
               <button id="btnPlay" class="big-btn">PLAY CAMPAIGN</button>
-              <button id="btnLobby" class="btn">1v1 ONLINE LOBBY</button>
-              <button id="btnLeaderboard" class="btn">LEADERBOARD</button>
+              <div class="menu-row">
+                <button id="btnLobby" class="btn">1v1 ONLINE LOBBY</button>
+                <button id="btnLeaderboard" class="btn">LEADERBOARD</button>
+              </div>
               <div class="menu-row">
                 <button id="btnHow" class="btn">HOW TO PLAY</button>
                 <button id="btnSettings" class="btn">SETTINGS</button>
@@ -329,6 +331,8 @@
           <button data-act="boss">JUMP TO BOSS</button>
           <button data-act="swami">PLAY AS SWAMI</button>
           <button data-act="export-map">EXPORT MAP (.GLB)</button>
+          <button data-act="export-char">EXPORT CHAR (.GLB)</button>
+          <div id="debugCharPicker" class="debug-picker hidden"></div>
           <button data-act="ending">ENDING</button>
         </aside>
       </div>

@@ -619,6 +619,20 @@ kbd {
   padding: 4px 6px;
   cursor: pointer;
 }
+#debug .debug-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  background: rgba(255, 210, 63, 0.1);
+  border: 1px solid #ffd23f;
+  border-radius: 5px;
+}
+#debug .debug-picker button.zip-all {
+  background: #ffd23f;
+  color: #1a1113;
+  border-color: #ffd23f;
+}
 
 @media (max-width: 1080px) {
   .roster { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(760px, 94vw); }

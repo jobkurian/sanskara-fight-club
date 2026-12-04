@@ -465,7 +465,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     update(dt: number) {
       envTime += dt;
       for (const fan of fans) fan.rotation.y += dt * 6;
-      const shakeAmt = cineEnv?.shake ?? 0;
+      const shakeAmt = (cineEnv as { deskShake?: number } | null)?.deskShake ?? cineEnv?.flicker ?? cineEnv?.darkness ?? 0;
       group.traverse((obj) => {
         const n = obj.name.toLowerCase();
         if (n.includes('desk') || n.includes('table') || n.includes('chair') || n.includes('bench')) {

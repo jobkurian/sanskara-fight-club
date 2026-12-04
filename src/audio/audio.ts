@@ -21,6 +21,7 @@ export type SfxName =
   | 'scream'
   | 'brainwash'
   | 'win'
+  | 'lose'
   | 'crowd'
   | 'bassdrop'
   | 'unlock'
@@ -381,6 +382,12 @@ export class AudioEngine {
           this.tone(t + i * 0.11, f * 2, 0.2, 'sine', 0.06);
         });
         break;
+      case 'lose':
+        [349, 311, 277, 220].forEach((f, i) => {
+          this.tone(t + i * 0.14, f, 0.32, 'sawtooth', 0.18);
+        });
+        this.tone(t + 0.42, 110, 0.5, 'sine', 0.24);
+        break;
       case 'crowd':
         this.noise(t, 1.1, 1400, 0.18, 0.5);
         this.noise(t + 0.1, 0.9, 2400, 0.1, 0.4);
@@ -426,6 +433,24 @@ export class AudioEngine {
         this.tone(t, 120, 0.45, 'sawtooth', 0.36, { slideTo: 30 });
         this.tone(t + 0.04, 80, 0.5, 'sine', 0.38, { slideTo: 24 });
         break;
+    }
+  }
+
+  private crowdTimer: number | null = null;
+
+  startCrowdCheer(): void {
+    if (this.crowdTimer !== null) return;
+    this.sfx('crowd');
+    this.crowdTimer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      this.sfx('crowd');
+    }, 3200);
+  }
+
+  stopCrowdCheer(): void {
+    if (this.crowdTimer !== null) {
+      window.clearInterval(this.crowdTimer);
+      this.crowdTimer = null;
     }
   }
 

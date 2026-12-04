@@ -465,6 +465,24 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     update(dt: number) {
       envTime += dt;
       for (const fan of fans) fan.rotation.y += dt * 6;
+      const shakeAmt = cineEnv?.shake ?? 0;
+      group.traverse((obj) => {
+        const n = obj.name.toLowerCase();
+        if (n.includes('desk') || n.includes('table') || n.includes('chair') || n.includes('bench')) {
+          if (typeof obj.userData.baseY !== 'number') {
+            obj.userData.baseY = obj.position.y;
+            obj.userData.baseRotZ = obj.rotation.z;
+          }
+          if (shakeAmt > 0.01) {
+            const phase = envTime * 22 + obj.id * 1.7;
+            obj.position.y = (obj.userData.baseY as number) + Math.abs(Math.sin(phase)) * 0.14 * shakeAmt;
+            obj.rotation.z = (obj.userData.baseRotZ as number) + Math.sin(phase * 1.3) * 0.08 * shakeAmt;
+          } else {
+            obj.position.y = obj.userData.baseY as number;
+            obj.rotation.z = obj.userData.baseRotZ as number;
+          }
+        }
+      });
       const dark = cineEnv?.darkness ?? 0;
       const flicker = cineEnv?.flicker ?? 0;
       const flickerMul = flicker > 0 ? (Math.sin(envTime * 53) * Math.cos(envTime * 37) > -0.15 ? 1.2 : 0.08) : 1;

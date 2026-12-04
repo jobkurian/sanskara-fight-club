@@ -268,6 +268,7 @@ class Game {
     this.ui.show('title');
     this.ui.hideCountdown();
     this.audio.music('menu');
+    this.audio.stopCrowdCheer();
     this.arena.setBossMode(false);
     this.clearRigs();
     this.match = null;
@@ -283,6 +284,7 @@ class Game {
     this.audio.unlock();
     this.audio.sfx('ui');
     this.audio.music('menu');
+    this.audio.stopCrowdCheer();
     this.ui.showHUD(false);
     this.ui.show('select');
     this.ui.setSelected(this.playerId);
@@ -750,7 +752,9 @@ class Game {
       this.state = 'result';
       this.ui.showResult(true, `You knocked out ${getCharacter(opponentId).name}. Next fighter incoming.`, false);
     } else {
+      this.audio.stopCrowdCheer();
       this.audio.music('none');
+      this.audio.sfx('lose');
       this.state = 'result';
       this.ui.showResult(false, `${getCharacter(opponentId).name} knocked you out. Regroup and try again.`, false);
     }
@@ -1142,6 +1146,7 @@ class Game {
     this.ui.prepareFight(this.match, true);
     this.ui.hideCountdown();
     this.audio.music('fight');
+    this.audio.startCrowdCheer();
     this.syncRigs(0);
   }
 

@@ -168,24 +168,26 @@ export default {
 
     if (url.pathname === '/verify-name') {
       let token = '';
+      let hashInput = '';
       let firstName = '';
       try {
-        const body = (await request.json()) as { token?: unknown; firstName?: unknown };
+        const body = (await request.json()) as { token?: unknown; hash?: unknown; firstName?: unknown };
         if (typeof body.token === 'string') token = body.token.trim();
+        if (typeof body.hash === 'string') hashInput = body.hash.trim();
         if (typeof body.firstName === 'string') firstName = body.firstName.trim().slice(0, 80);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
 
-      if (!token || !firstName) {
+      if ((!token && !hashInput) || !firstName) {
         return json({ ok: false, error: 'Missing token or first name' }, 400, request);
       }
 
-      const hash = await sha256Hex(token);
+      const hash = hashInput || (await sha256Hex(token));
       const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
       if (record && record.status !== 'master') {
         record.name = firstName;
-        if (!record.token) record.token = token;
+        if (token && !record.token) record.token = token;
         await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       }
       return json({ ok: true }, 200, request);
@@ -193,9 +195,11 @@ export default {
 
     if (url.pathname === '/check') {
       let hash = '';
+      let name = '';
       try {
-        const body = (await request.json()) as { hash?: unknown };
+        const body = (await request.json()) as { hash?: unknown; name?: unknown };
         if (typeof body.hash === 'string') hash = body.hash.trim();
+        if (typeof body.name === 'string') name = body.name.trim().slice(0, 80);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
@@ -206,6 +210,9 @@ export default {
       if (!record) {
         return json({ ok: false, error: 'This token has been revoked.' }, 403, request);
       }
+      if (name && record.status !== 'master' && !record.name) {
+        record.name = name;
+      }
       record.lastSeen = new Date().toISOString();
       await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       return json({ ok: true }, 200, request);
@@ -213,15 +220,20 @@ export default {
 
     if (url.pathname === '/heartbeat') {
       let hash = '';
+      let name = '';
       try {
-        const body = (await request.json()) as { hash?: unknown };
+        const body = (await request.json()) as { hash?: unknown; name?: unknown };
         if (typeof body.hash === 'string') hash = body.hash.trim();
+        if (typeof body.name === 'string') name = body.name.trim().slice(0, 80);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
       if (!hash) return json({ ok: false }, 400, request);
       const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
       if (!record) return json({ ok: false }, 404, request);
+      if (name && record.status !== 'master' && !record.name) {
+        record.name = name;
+      }
       record.lastSeen = new Date().toISOString();
       await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       return json({ ok: true }, 200, request);

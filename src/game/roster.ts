@@ -72,8 +72,8 @@ export const CHARACTERS: CharacterDef[] = [
     power: {
       kind: 'shock',
       name: 'RAJAN SHOCK',
-      text: 'BETSCY SHORT CIRCUIT!',
-      voice: 'Betscy short circuit!',
+      text: 'BETSY SHORT CIRCUIT!',
+      voice: 'Betsy short circuit!',
       cost: 100,
       color: 0x59d0ff,
       windup: 0.62,

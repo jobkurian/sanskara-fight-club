@@ -105,7 +105,6 @@ export class AudioEngine {
         ['kudos', 'audio/kudos.mp3'],
         ['adipoli', 'audio/adipoli.mp3'],
         ['thirich-verum', 'audio/thirich-verum.mp3'],
-        ['short-circuit', 'audio/short-circuit.wav'],
         ['theorem', 'audio/theorem.wav'],
         ['boss-bgm', 'audio/boss-bgm.mp3'],
         ['fight-bgm', 'audio/fight-bgm.wav'],
@@ -187,7 +186,7 @@ export class AudioEngine {
 
   private async decodeAllClips(): Promise<void> {
     await Promise.all(
-      ['brainwash', 'get-out', 'kudos', 'adipoli', 'thirich-verum', 'short-circuit', 'theorem', 'boss-bgm', 'fight-bgm'].map((k) =>
+      ['brainwash', 'get-out', 'kudos', 'adipoli', 'thirich-verum', 'theorem', 'boss-bgm', 'fight-bgm'].map((k) =>
         this.getClip(k),
       ),
     );
@@ -530,11 +529,9 @@ export class AudioEngine {
             ? 'adipoli'
             : lower.includes('thirich')
               ? 'thirich-verum'
-              : lower.includes('short circuit')
-                ? 'short-circuit'
-                : lower.includes('theorem')
-                  ? 'theorem'
-                  : null;
+              : lower.includes('theorem')
+                ? 'theorem'
+                : null;
 
     if (clipKey) {
       void this.getClip(clipKey).then((buf) => {

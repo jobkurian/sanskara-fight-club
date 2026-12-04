@@ -25,7 +25,7 @@ void _unused;
 type GameState = 'title' | 'lobby' | 'select' | 'fight' | 'result' | 'ending';
 
 /** Fighters authored as .glb assets instead of being generated in code. */
-const MODEL_FILES: Partial<Record<FighterId, string>> = { roy: 'models/roy-annan.glb' };
+const MODEL_FILES: Partial<Record<FighterId, string>> = {};
 const modelPrototypes = new Map<FighterId, THREE.Object3D>();
 
 async function preloadModels(): Promise<void> {

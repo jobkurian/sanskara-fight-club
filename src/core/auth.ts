@@ -3,6 +3,14 @@ import type { DevLaunchMode } from './admin';
 const API_BASE = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev';
 const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
 const VERIFIED_NAME_KEY = 'sfc_verified_name_v1';
+
+function getStoredVerifiedName(): string | null {
+  try {
+    return localStorage.getItem(VERIFIED_NAME_KEY);
+  } catch {
+    return null;
+  }
+}
 const TOKEN_HASH_KEY = 'sfc_unlock_token_hash_v1';
 const DEV_LAUNCH_KEY = 'sfc_dev_launch';
 
@@ -86,7 +94,7 @@ function startHeartbeat(hash: string): void {
     void fetch(`${API_BASE}/heartbeat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ hash }),
+      body: JSON.stringify({ hash, name: getStoredVerifiedName() ?? undefined }),
     }).catch(() => {});
   };
   ping();
@@ -109,7 +117,7 @@ async function isTokenStillActive(hash: string): Promise<boolean> {
     const res = await fetch(`${API_BASE}/check`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ hash }),
+      body: JSON.stringify({ hash, name: getStoredVerifiedName() ?? undefined }),
     });
     if (res.status === 403 || res.status === 401) {
       return false;
@@ -226,10 +234,10 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
         if (res.ok && data.ok && data.hash) {
           gate.classList.add('hidden');
           const firstName = await promptFirstName();
-          void fetch(`${API_BASE}/verify-name`, {
+          await fetch(`${API_BASE}/verify-name`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token, firstName }),
+            body: JSON.stringify({ token, hash: data.hash, firstName }),
           }).catch(() => {});
           markBrowserUnlocked(firstName, data.hash);
           startHeartbeat(data.hash);

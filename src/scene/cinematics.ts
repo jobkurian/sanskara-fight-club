@@ -403,12 +403,12 @@ export class CinematicDirector {
         this.pose(defRig, dt, {});
       }
     } else if (t < 7.0) {
-      // 5-7s: Cut to Rajan's face + glitching BETSCY SHORT CIRCUIT! text + voice
+      // 5-7s: Cut to Rajan's face + glitching BETSY SHORT CIRCUIT! text + voice
       this.once(cin, 'dialogue', () => {
         audio.say(att.def.power.voice, att.def.voice.pitch, att.def.voice.rate);
         audio.sfx('crackle');
         fx.overlay('glitch', 1400);
-        fx.text3D('BETSCY SHORT CIRCUIT!', '#7ce8ff', '#003a66', att.x, 2.25, 0.4, 2.6, 1.9, true);
+        fx.text3D('BETSY SHORT CIRCUIT!', '#7ce8ff', '#003a66', att.x, 2.25, 0.4, 2.6, 1.9, true);
         camRig.cutTo(new THREE.Vector3(att.x + dir * 0.55, 1.72, 3.9), new THREE.Vector3(att.x, 1.7, 0), 40);
       });
       if (cin.mouthOverlay) cin.mouthOverlay.visible = Math.sin(t * 26) > 0;

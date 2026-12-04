@@ -631,19 +631,21 @@ export function buildCharacter(def: CharacterDef): Rig {
     ear.scale.set(0.45, 1.15, 0.75);
   }
 
-  // 3D Eyes (sclera, dark-brown iris, pupil, specular catchlight, upper eyelid)
-  const irisMat = mk(0x3a2013, 0.3, 0.08);
-  const lidMat = mk(p.skin, 0.82);
-  lidMat.color.multiplyScalar(0.86);
+  // 3D Eyes (properly recessed sclera, flattened iris/pupil, catchlight, and eyelids)
+  const irisMat = mk(0x2d180e, 0.32, 0.06);
+  const lidMat = mk(p.skin, 0.84);
+  lidMat.color.multiplyScalar(0.84);
   for (const sx of [-1, 1]) {
-    const eye = add(head, sphere(0.031, 12, 10), white, sx * 0.058, 0.025, 0.145);
-    eye.scale.set(1.12, 0.84, 0.65);
-    add(head, sphere(0.018, 10, 8), irisMat, sx * 0.058, 0.025, 0.16);
-    add(head, sphere(0.01, 8, 6), dark, sx * 0.058, 0.025, 0.168);
-    add(head, sphere(0.004, 6, 6), white, sx * 0.062, 0.03, 0.174);
-    const lid = add(head, new THREE.SphereGeometry(0.033, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.44), lidMat, sx * 0.058, 0.029, 0.146);
-    lid.scale.set(1.15, 0.85, 0.7);
-    lid.rotation.x = -0.2;
+    const eye = add(head, sphere(0.025, 12, 10), white, sx * 0.056, 0.024, 0.141);
+    eye.scale.set(1.12, 0.82, 0.42);
+    const iris = add(head, sphere(0.0145, 10, 8), irisMat, sx * 0.056, 0.024, 0.151);
+    iris.scale.set(1.0, 1.0, 0.36);
+    const pupil = add(head, sphere(0.0078, 8, 6), dark, sx * 0.056, 0.024, 0.155);
+    pupil.scale.set(1.0, 1.0, 0.35);
+    add(head, sphere(0.0032, 6, 6), white, sx * 0.06, 0.028, 0.158);
+    const lid = add(head, new THREE.SphereGeometry(0.027, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.46), lidMat, sx * 0.056, 0.027, 0.142);
+    lid.scale.set(1.18, 0.86, 0.48);
+    lid.rotation.x = -0.18;
   }
 
   // Expressive 3D eyebrows

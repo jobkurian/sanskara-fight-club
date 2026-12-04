@@ -122,10 +122,13 @@ export class AudioEngine {
   }
 
   unlock(): void {
-    const fresh = this.ctx === null;
     if (!this.ctx) this.init();
-    if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
-    if (fresh) this.resumePending();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().then(() => this.resumePending());
+    } else {
+      this.resumePending();
+    }
   }
 
   private init(): void {

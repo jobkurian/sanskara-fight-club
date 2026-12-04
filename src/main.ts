@@ -237,7 +237,10 @@ class Game {
     this.camRig.shakeScale = this.settings.shake ? 1 : 0;
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('keydown', (e) => this.onKey(e));
-    window.addEventListener('pointerdown', () => this.audio.unlock());
+    const unlockAudio = () => this.audio.unlock();
+    window.addEventListener('pointerdown', unlockAudio, { capture: true });
+    window.addEventListener('touchstart', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { capture: true });
     document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
@@ -1390,9 +1393,9 @@ function match2Phase(match: Match | null): Match['phase'] | 'none' {
 const fighterNames = CHARACTERS.map((c) => c.name).join(', ');
 console.log(`SANSKARA FIGHT CLUB loaded: ${fighterNames}`);
 
-requireAccessToken().then(async (devMode) => {
-  await preloadFaces();
-  await preloadModels();
+const assetsReady = Promise.all([preloadFaces(), preloadModels()]);
+
+Promise.all([requireAccessToken(), assetsReady]).then(([devMode]) => {
   const game = new Game();
   window.addEventListener('sfc:dev-launch', (e) => {
     const mode = (e as CustomEvent<DevLaunchMode>).detail;

@@ -177,6 +177,32 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
     return null;
   }
 
+  const storedHash = getStoredTokenHash();
+  if (storedHash) {
+    // Already verified in localStorage: unlock UI immediately (0ms) and verify in background
+    gate.classList.add('hidden');
+    title.classList.remove('hidden');
+    startHeartbeat(storedHash);
+    void (async () => {
+      try {
+        const statusRes = await fetch(`${API_BASE}/status`);
+        const statusData = (await statusRes.json().catch(() => ({}))) as { enabled?: boolean };
+        if (statusRes.ok && statusData.enabled === false) return;
+      } catch {
+        // ignore offline
+      }
+      const active = await isTokenStillActive(storedHash);
+      if (!active) {
+        clearBrowserUnlock();
+        title.classList.add('hidden');
+        gate.classList.remove('hidden');
+        errorEl.textContent = 'Your access token has been revoked. Please enter a new token.';
+        input.focus();
+      }
+    })();
+    return consumeDevLaunch();
+  }
+
   try {
     const statusRes = await fetch(`${API_BASE}/status`);
     const statusData = (await statusRes.json().catch(() => ({}))) as { enabled?: boolean };
@@ -189,21 +215,8 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
     // If offline, fall through to normal local check
   }
 
-  const storedHash = getStoredTokenHash();
-  if (storedHash) {
-    const active = await isTokenStillActive(storedHash);
-    if (active) {
-      startHeartbeat(storedHash);
-      gate.classList.add('hidden');
-      title.classList.remove('hidden');
-      return consumeDevLaunch();
-    }
-    clearBrowserUnlock();
-    errorEl.textContent = 'Your access token has been revoked. Please enter a new token.';
-  } else {
-    clearBrowserUnlock();
-  }
-
+  clearBrowserUnlock();
+  gate.classList.remove('hidden');
   input.focus();
   let busy = false;
 

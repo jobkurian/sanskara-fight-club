@@ -634,6 +634,71 @@ kbd {
   border-color: #ffd23f;
 }
 
+/* ---------------- disclaimer ---------------- */
+#disclaimer {
+  background: #000;
+  padding: 20px 18px;
+  overflow-y: auto;
+  z-index: 40;
+}
+.disclaimer-card {
+  width: min(520px, 94vw);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: #f4f4f4;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.disclaimer-logo {
+  width: clamp(130px, 24vh, 200px);
+  height: auto;
+  border-radius: 50%;
+  margin-bottom: 10px;
+}
+.disclaimer-title {
+  margin: 0;
+  font-family: var(--font);
+  font-size: clamp(32px, 5vw, 48px);
+  letter-spacing: 2px;
+  color: #f6c915;
+  line-height: 1;
+}
+.disclaimer-rule {
+  width: 100%;
+  max-width: 420px;
+  height: 4px;
+  background: #f6c915;
+  margin: 10px 0 18px;
+  border-radius: 2px;
+}
+.disclaimer-card p {
+  margin: 0 0 15px;
+  font-size: clamp(13px, 1.55vw, 15.5px);
+  line-height: 1.5;
+  font-weight: 500;
+  color: #f1f1f1;
+}
+.disclaimer-card .disc-hl {
+  color: #f6c915;
+  font-weight: 700;
+}
+.disclaimer-card .disc-bold {
+  font-weight: 800;
+}
+.disclaimer-studio {
+  margin: 8px 0 18px;
+  font-size: clamp(12px, 1.4vw, 15px);
+  font-weight: 700;
+  letter-spacing: 5px;
+  color: #f6c915;
+}
+.disclaimer-btn {
+  padding: 12px 34px;
+  font-size: 16px;
+}
+
 @media (max-width: 1080px) {
   .roster { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(760px, 94vw); }
 }

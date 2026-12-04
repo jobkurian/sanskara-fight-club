@@ -196,6 +196,31 @@ function promptIdentity(): Promise<{ firstName: string; instagram: string }> {
   });
 }
 
+function promptDisclaimer(): Promise<void> {
+  const screen = document.getElementById('disclaimer');
+  const btn = document.getElementById('btnDisclaimerOk') as HTMLButtonElement | null;
+  if (!screen || !btn) return Promise.resolve();
+
+  screen.classList.remove('hidden');
+  btn.focus();
+
+  return new Promise((resolve) => {
+    const done = (): void => {
+      window.removeEventListener('keydown', onKey);
+      screen.classList.add('hidden');
+      resolve();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        done();
+      }
+    };
+    btn.addEventListener('click', done, { once: true });
+    window.addEventListener('keydown', onKey);
+  });
+}
+
 export async function requireAccessToken(): Promise<DevLaunchMode | null> {
   const gate = document.getElementById('gate');
   const title = document.getElementById('title');
@@ -210,9 +235,8 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
 
   const storedHash = getStoredTokenHash();
   if (storedHash) {
-    // Already verified in localStorage: unlock UI immediately (0ms) and verify in background
+    // Already verified in localStorage: verify in background and show disclaimer before title
     gate.classList.add('hidden');
-    title.classList.remove('hidden');
     startHeartbeat(storedHash);
     void (async () => {
       try {
@@ -225,12 +249,17 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
       const active = await isTokenStillActive(storedHash);
       if (!active) {
         clearBrowserUnlock();
+        document.getElementById('disclaimer')?.classList.add('hidden');
         title.classList.add('hidden');
         gate.classList.remove('hidden');
         errorEl.textContent = 'Your access token has been revoked. Please enter a new token.';
         input.focus();
       }
     })();
+    await promptDisclaimer();
+    if (getStoredTokenHash()) {
+      title.classList.remove('hidden');
+    }
     return consumeDevLaunch();
   }
 
@@ -239,6 +268,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
     const statusData = (await statusRes.json().catch(() => ({}))) as { enabled?: boolean };
     if (statusRes.ok && statusData.enabled === false) {
       gate.classList.add('hidden');
+      await promptDisclaimer();
       title.classList.remove('hidden');
       return consumeDevLaunch();
     }
@@ -292,6 +322,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
           }).catch(() => {});
           markBrowserUnlocked(firstName, data.hash);
           startHeartbeat(data.hash);
+          await promptDisclaimer();
           title.classList.remove('hidden');
           resolve(consumeDevLaunch());
           return;

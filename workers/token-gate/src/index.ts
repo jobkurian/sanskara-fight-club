@@ -15,6 +15,7 @@ interface TokenRecord {
   token?: string;
   usedAt?: string;
   name?: string;
+  instagram?: string;
   ip?: string;
   city?: string;
   country?: string;
@@ -80,6 +81,7 @@ function parseRecord(raw: string | null): TokenRecord | null {
         token: typeof parsed.token === 'string' ? parsed.token : undefined,
         usedAt: typeof parsed.usedAt === 'string' ? parsed.usedAt : undefined,
         name: typeof parsed.name === 'string' ? parsed.name : undefined,
+        instagram: typeof parsed.instagram === 'string' ? parsed.instagram : undefined,
         ip: typeof parsed.ip === 'string' ? parsed.ip : undefined,
         city: typeof parsed.city === 'string' ? parsed.city : undefined,
         country: typeof parsed.country === 'string' ? parsed.country : undefined,
@@ -314,6 +316,7 @@ export default {
                 token: rec?.token,
                 usedAt: rec?.usedAt,
                 name: rec?.name,
+                instagram: rec?.instagram,
                 ip: rec?.ip,
                 city: rec?.city,
                 country: rec?.country,

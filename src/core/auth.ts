@@ -130,14 +130,15 @@ async function isTokenStillActive(hash: string): Promise<boolean> {
   }
 }
 
-function promptFirstName(): Promise<string> {
+function promptIdentity(): Promise<{ firstName: string; instagram: string }> {
   const nameGate = document.getElementById('nameGate');
   const nameForm = document.getElementById('nameGateForm') as HTMLFormElement | null;
   const nameInput = document.getElementById('nameGateInput') as HTMLInputElement | null;
+  const instaInput = document.getElementById('instaGateInput') as HTMLInputElement | null;
   const nameError = document.getElementById('nameGateError');
 
-  if (!nameGate || !nameForm || !nameInput || !nameError) {
-    return Promise.resolve('Fighter');
+  if (!nameGate || !nameForm || !nameInput || !instaInput || !nameError) {
+    return Promise.resolve({ firstName: 'Fighter', instagram: '' });
   }
 
   nameGate.classList.remove('hidden');
@@ -147,13 +148,19 @@ function promptFirstName(): Promise<string> {
     nameForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const firstName = nameInput.value.trim();
+      const instagram = instaInput.value.trim().replace(/^@+/, '');
       if (!firstName) {
         nameError.textContent = 'Please enter your first name.';
         nameInput.focus();
         return;
       }
+      if (!/^[a-zA-Z0-9._]{1,30}$/.test(instagram)) {
+        nameError.textContent = 'Please enter a valid Instagram username (letters, numbers, . or _).';
+        instaInput.focus();
+        return;
+      }
       nameGate.classList.add('hidden');
-      resolve(firstName);
+      resolve({ firstName, instagram });
     });
   });
 }

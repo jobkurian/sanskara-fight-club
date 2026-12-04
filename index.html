@@ -83,17 +83,25 @@
           </div>
         </section>
 
-        <!-- ===== first name verification ===== -->
+        <!-- ===== first name & instagram verification ===== -->
         <section id="nameGate" class="screen hidden">
           <div class="panel narrow gate-panel">
-            <h2>FIRST NAME VERIFICATION</h2>
-            <p>Enter your <b>First Name</b> for verification. Your actual name linked with this token must be written.</p>
+            <h2>VERIFICATION REQUIRED</h2>
+            <p>Enter your <b>First Name</b> and <b>Instagram Username</b>. It is necessary that you enter your proper Instagram username.</p>
             <form id="nameGateForm" class="gate-form" autocomplete="off">
               <input
                 id="nameGateInput"
                 class="gate-input"
                 type="text"
                 placeholder="Enter your first name"
+                spellcheck="false"
+                required
+              />
+              <input
+                id="instaGateInput"
+                class="gate-input"
+                type="text"
+                placeholder="Enter your Instagram username (e.g. @username)"
                 spellcheck="false"
                 required
               />

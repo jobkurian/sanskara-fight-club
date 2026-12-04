@@ -6,6 +6,7 @@ interface TokenItem {
   token?: string;
   usedAt?: string;
   name?: string;
+  instagram?: string;
   ip?: string;
   city?: string;
   country?: string;
@@ -159,6 +160,26 @@ export function setupAdminPanel(
       const ipItem = document.createElement('div');
       ipItem.innerHTML = `<span class="detail-k">IP:</span> <span class="detail-v mono">${item.ip ?? '—'}</span>`;
 
+      const igItem = document.createElement('div');
+      const igLabel = document.createElement('span');
+      igLabel.className = 'detail-k';
+      igLabel.textContent = 'INSTAGRAM: ';
+      igItem.appendChild(igLabel);
+      if (item.instagram) {
+        const igLink = document.createElement('a');
+        igLink.href = `https://instagram.com/${encodeURIComponent(item.instagram)}`;
+        igLink.target = '_blank';
+        igLink.rel = 'noopener noreferrer';
+        igLink.className = 'admin-map-link';
+        igLink.textContent = `@${item.instagram}`;
+        igItem.appendChild(igLink);
+      } else {
+        const dash = document.createElement('span');
+        dash.className = 'detail-v';
+        dash.textContent = '—';
+        igItem.appendChild(dash);
+      }
+
       const locItem = document.createElement('div');
       const locLabel = document.createElement('span');
       locLabel.className = 'detail-k';
@@ -187,7 +208,7 @@ export function setupAdminPanel(
       progK.textContent = 'PROGRESS:';
       progItem.append(progK, barWrap, progLabel);
 
-      detailGrid.append(usedItem, progItem, ipItem, locItem);
+      detailGrid.append(usedItem, progItem, igItem, ipItem, locItem);
       detailTd.appendChild(detailGrid);
       detailTr.appendChild(detailTd);
 

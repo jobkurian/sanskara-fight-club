@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   blackboardTexture,
@@ -435,6 +436,25 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   const cineLight = new THREE.PointLight(0x9d7bff, 0, 22, 2);
   cineLight.position.set(0, 4.2, 2.5);
   scene.add(cineLight);
+
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.load(
+    `${import.meta.env.BASE_URL}models/sanskara-arena.glb`,
+    (gltf) => {
+      gltf.scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+      group.clear();
+      group.add(gltf.scene);
+    },
+    undefined,
+    (err) => {
+      console.warn('Failed to load sanskara-arena.glb, using procedural arena:', err);
+    },
+  );
 
   let bossMode = false;
   let cineEnv: CinematicEnv | null = null;

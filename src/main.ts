@@ -771,34 +771,85 @@ class Game {
     this.audio.say('Arey betaaa! Ni adipoli ahnello!', 0.7, 0.92);
     this.audio.sfx('impact');
     this.fx.flash();
-    this.camRig.addTrauma(0.8);
+    this.camRig.addTrauma(0.75);
+
+    const match = this.match;
+    if (match) {
+      const winner = match.fighters[0];
+      const boss = match.fighters[1];
+      winner.state = 'victory';
+      winner.x = -1.25;
+      winner.y = 0;
+      winner.facing = 1;
+      winner.t = 0;
+      // Swami drops to a dramatic staggered kneel instead of ragdolling flat
+      boss.state = 'stunned';
+      boss.hp = Math.max(1, boss.hp);
+      boss.x = 1.35;
+      boss.y = 0;
+      boss.vx = 0;
+      boss.vy = 0;
+      boss.facing = -1;
+      boss.stun = 3.2;
+      boss.t = 0;
+    }
+    this.camRig.cinematic(new THREE.Vector3(0.15, 2.0, 5.8), new THREE.Vector3(0.05, 1.35, 0));
   }
 
   private updateEnding(dt: number): void {
     const match = this.match as Match;
     this.endingT += dt;
+    const boss = match.fighters[1];
+
+    if (this.endingStage === 0 && this.endingT < 2.9 && this.rigs) {
+      const swamiRig = this.rigs[1];
+      swamiRig.hips.position.y = 0.62;
+      swamiRig.torso.rotation.x = 0.28 + Math.sin(this.endingT * 18) * 0.04;
+      swamiRig.head.rotation.x = 0.16;
+      swamiRig.kneeL.rotation.x = 1.25;
+      swamiRig.kneeR.rotation.x = 1.05;
+    }
 
     if (this.endingStage === 0 && this.endingT > 2.9) {
       this.endingStage = 1;
-      const boss = match.fighters[1];
       boss.state = 'idle';
       boss.hp = Math.max(1, boss.hp);
       boss.stun = 0;
       boss.t = 0;
-      boss.x = Math.min(2.6, boss.x);
+      boss.x = 1.35;
       this.ui.endingLine(2);
       this.audio.say('Njn thirich verum!', 0.5, 0.86);
       this.audio.sfx('brainwash');
       this.fx.overlay('brainwash', 1700);
-      this.camRig.focusOn(boss.x, 1.8, 3.9, 2.5);
+      this.fx.burst(boss.x, 1.35, 0xa06bff, 26);
+      this.camRig.cinematic(new THREE.Vector3(0.95, 1.85, 4.9), new THREE.Vector3(1.2, 1.45, 0));
       this.camRig.addTrauma(0.5);
     }
 
-    if (this.endingStage === 1 && this.endingT > 5.9) {
+    if (this.endingStage === 1 && this.rigs) {
+      const swamiRig = this.rigs[1];
+      if (this.endingT < 5.0) {
+        // Swami rises & raises a defiant fist with violet energy
+        swamiRig.hips.position.y = 0.92;
+        swamiRig.armR.rotation.set(-2.25, 0, -0.35 + Math.sin(this.endingT * 10) * 0.08);
+        swamiRig.elbowR.rotation.set(-0.35, 0, 0);
+      } else {
+        // Swami leaps upward and vanishes in a violet flash
+        boss.y += dt * 7.5;
+        swamiRig.root.position.y = boss.y;
+        swamiRig.root.visible = boss.y < 5.5;
+      }
+    }
+
+    if (this.endingStage === 1 && this.endingT > 6.1) {
       this.endingStage = 2;
+      if (this.rigs) {
+        this.fx.burst(boss.x, 1.6, 0xffcf3f, 24);
+        this.rigs[1].root.visible = false;
+      }
       this.ui.showEndingFinal();
       this.audio.sfx('crowd');
-      this.camRig.cinematic(new THREE.Vector3(0, 3.8, 10.5), new THREE.Vector3(0, 2.6, -4));
+      this.camRig.cinematic(new THREE.Vector3(-0.3, 2.7, 7.6), new THREE.Vector3(-0.9, 1.5, 0));
     }
   }
 
@@ -1248,12 +1299,53 @@ class Game {
           this.launchDevMode('swami');
         } else if (act === 'export-map') {
           void this.exportArenaGlb();
+        } else if (act === 'export-char') {
+          const picker = document.getElementById('debugCharPicker');
+          picker?.classList.toggle('hidden');
         } else if (act === 'ending') {
           this.debugEnding();
         }
         (button as HTMLElement).blur();
       });
     });
+
+    const picker = document.getElementById('debugCharPicker');
+    if (picker) {
+      picker.innerHTML = '';
+      for (const def of CHARACTERS) {
+        const btn = document.createElement('button');
+        btn.textContent = `${def.short} (.GLB)`;
+        btn.addEventListener('click', () => {
+          btn.disabled = true;
+          void this.exportCharacterGlb(def.id).finally(() => {
+            btn.disabled = false;
+            btn.blur();
+          });
+        });
+        picker.appendChild(btn);
+      }
+      const zipBtn = document.createElement('button');
+      zipBtn.className = 'zip-all';
+      zipBtn.textContent = 'ALL AS .ZIP';
+      zipBtn.addEventListener('click', () => {
+        zipBtn.disabled = true;
+        zipBtn.textContent = 'ZIPPING...';
+        void this.exportAllCharactersZip().finally(() => {
+          zipBtn.disabled = false;
+          zipBtn.textContent = 'ALL AS .ZIP';
+          zipBtn.blur();
+        });
+      });
+      picker.appendChild(zipBtn);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.textContent = 'CLOSE';
+      closeBtn.addEventListener('click', () => {
+        picker.classList.add('hidden');
+        closeBtn.blur();
+      });
+      picker.appendChild(closeBtn);
+    }
   }
 
   public launchDevMode(mode: DevLaunchMode): void {
@@ -1274,6 +1366,73 @@ class Game {
     }
 
     this.startRound();
+  }
+
+  private async buildCharacterGlbBytes(id: FighterId): Promise<Uint8Array> {
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+    const def = getCharacter(id);
+    const rig = buildCharacter(def);
+    try {
+      const names: Array<[THREE.Object3D, string]> = [
+        [rig.root, 'CharacterRoot'],
+        [rig.body, 'Body'],
+        [rig.hips, 'Hips'],
+        [rig.waist, 'Waist'],
+        [rig.torso, 'Torso'],
+        [rig.neck, 'Neck'],
+        [rig.head, 'Head'],
+        [rig.armL, 'Shoulder_L'],
+        [rig.armR, 'Shoulder_R'],
+        [rig.elbowL, 'Elbow_L'],
+        [rig.elbowR, 'Elbow_R'],
+        [rig.handL, 'Hand_L'],
+        [rig.handR, 'Hand_R'],
+        [rig.legL, 'Hip_L'],
+        [rig.legR, 'Hip_R'],
+        [rig.kneeL, 'Knee_L'],
+        [rig.kneeR, 'Knee_R'],
+        [rig.footL, 'Foot_L'],
+        [rig.footR, 'Foot_R'],
+      ];
+      for (const [obj, name] of names) obj.name = name;
+      rig.root.updateMatrixWorld(true);
+      const exporter = new GLTFExporter();
+      const buffer = (await exporter.parseAsync(rig.root, { binary: true, onlyVisible: true })) as ArrayBuffer;
+      return new Uint8Array(buffer);
+    } finally {
+      disposeRig(rig);
+    }
+  }
+
+  private triggerDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private async exportCharacterGlb(id: FighterId): Promise<void> {
+    try {
+      const bytes = await this.buildCharacterGlbBytes(id);
+      this.triggerDownload(new Blob([bytes.buffer as ArrayBuffer], { type: 'model/gltf-binary' }), `${id}.glb`);
+    } catch (err) {
+      console.error(`Character export failed (${id}):`, err);
+    }
+  }
+
+  private async exportAllCharactersZip(): Promise<void> {
+    try {
+      const files: Array<{ name: string; data: Uint8Array }> = [];
+      for (const def of CHARACTERS) {
+        files.push({ name: `${def.id}.glb`, data: await this.buildCharacterGlbBytes(def.id) });
+      }
+      const zipBytes = buildZip(files);
+      this.triggerDownload(new Blob([zipBytes.buffer as ArrayBuffer], { type: 'application/zip' }), 'sanskara-characters-glb.zip');
+    } catch (err) {
+      console.error('Character ZIP export failed:', err);
+    }
   }
 
   private async exportArenaGlb(): Promise<void> {
@@ -1424,6 +1583,71 @@ class Game {
     });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+}
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    c ^= bytes[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(entries: Array<{ name: string; data: Uint8Array }>): Uint8Array {
+  const enc = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const entry of entries) {
+    const nameBytes = enc.encode(entry.name);
+    const crc = crc32(entry.data);
+    const size = entry.data.length;
+
+    const lfh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lfh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lfh.set(nameBytes, 30);
+
+    const cdh = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cdh.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cdh.set(nameBytes, 46);
+
+    localParts.push(lfh, entry.data);
+    centralParts.push(cdh);
+    offset += lfh.length + size;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  const out = new Uint8Array(offset + centralSize + eocd.length);
+  let pos = 0;
+  for (const p of [...localParts, ...centralParts, eocd]) {
+    out.set(p, pos);
+    pos += p.length;
+  }
+  return out;
 }
 
 function match2Phase(match: Match | null): Match['phase'] | 'none' {

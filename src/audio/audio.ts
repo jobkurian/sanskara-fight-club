@@ -582,7 +582,7 @@ export class AudioEngine {
     this.track = name;
     this.step = 0;
     this.stopAudioTrack();
-    if (!this.ctx) {
+    if (!this.ctx || this.ctx.state !== 'running') {
       if (name !== 'none') this.pendingTrack = name;
       return;
     }
@@ -636,7 +636,7 @@ export class AudioEngine {
   }
 
   resumePending(): void {
-    if (this.pendingTrack !== 'none' && this.track !== this.pendingTrack) {
+    if (this.pendingTrack !== 'none' && this.ctx && this.ctx.state === 'running') {
       const t = this.pendingTrack;
       this.pendingTrack = 'none';
       this.track = 'none';

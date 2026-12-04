@@ -251,7 +251,7 @@ export class CinematicDirector {
       // 0-1s: Rapid zoom to Roy's face + bass impact
       this.once(cin, 'start', () => {
         audio.sfx('bassdrop');
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.9, 1.9, 3.6), new THREE.Vector3(att.x, 1.65, 0), 42);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.4, 2.0, 5.6), new THREE.Vector3((att.x + def.x) * 0.5, 1.45, 0), 48);
       });
       camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.45, 1.78, 1.65), new THREE.Vector3(att.x, 1.68, 0), 9, 36);
       this.pose(attRig, dt, { torsoY: -0.2 * dir, headY: 0.25 * dir, armRX: 0.2, elbowR: -0.8 });
@@ -309,7 +309,7 @@ export class CinematicDirector {
         fx.ringBurst(def.x, 1.15, 0.35, 0xffd23f, 1.9);
         fx.burst(def.x, 1.25, 0.3, 0xffd23f, 70, 9.5);
         fx.speedLines(def.x, 1.3, 0.3, 0xfff0a0, 28);
-        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.6, 5.2), new THREE.Vector3(def.x, 1.2, 0), 48);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.9, 6.8), new THREE.Vector3(def.x, 1.25, 0), 50);
       });
       const impP = Math.min(1, (t - 5.1) / 0.8);
       def.x = THREE.MathUtils.clamp(cin.startDefX + dir * impP * 2.2, -4.4, 4.4);
@@ -325,7 +325,7 @@ export class CinematicDirector {
       this.once(cin, 'finisher', () => {
         audio.say('KUDOS!', att.def.voice.pitch, att.def.voice.rate);
         fx.text3D('KUDOS!', '#ffd23f', '#7a2e00', att.x, 2.3, 0.45, 2.4, 1.6);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.6, 1.75, 4.3), new THREE.Vector3(att.x, 1.65, 0), 42);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.1, 1.95, 5.8), new THREE.Vector3(att.x, 1.45, 0), 48);
       });
       if (cin.mouthOverlay) cin.mouthOverlay.visible = t < 7.7 && Math.sin(t * 28) > 0;
       this.pose(attRig, dt, { armRX: -2.85, armLX: -0.35, elbowR: -0.2, torsoX: -0.1, headX: -0.15 });
@@ -351,7 +351,7 @@ export class CinematicDirector {
       this.once(cin, 'start', () => {
         arena.setCinematicEnv({ flicker: 1, darkness: 0.35 });
         audio.sfx('crackle');
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.2, 2.1, 4.4), new THREE.Vector3(att.x, 1.45, 0), 44);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.5, 2.15, 6.0), new THREE.Vector3((att.x + def.x) * 0.5, 1.4, 0), 48);
       });
       camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.7, 1.75, 2.4), new THREE.Vector3(att.x, 1.5, 0), 6, 38);
       this.pose(attRig, dt, { headX: -0.1, armLX: -0.4, armRX: -0.4 });
@@ -409,7 +409,7 @@ export class CinematicDirector {
         audio.sfx('crackle');
         fx.overlay('glitch', 1400);
         fx.text3D('BETSY SHORT CIRCUIT!', '#7ce8ff', '#003a66', att.x, 2.25, 0.4, 2.6, 1.9, true);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.55, 1.72, 3.9), new THREE.Vector3(att.x, 1.7, 0), 40);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.95, 5.8), new THREE.Vector3((att.x + def.x) * 0.5, 1.45, 0), 48);
       });
       if (cin.mouthOverlay) cin.mouthOverlay.visible = Math.sin(t * 26) > 0;
       this.pose(attRig, dt, { headY: 0.1 * dir, armLX: -0.9, armRX: -0.9, elbowL: -1.2, elbowR: -1.2 });
@@ -422,7 +422,7 @@ export class CinematicDirector {
         fx.flash();
         fx.ringBurst(def.x, 1.2, 0.3, 0x9fe8ff, 1.6);
         fx.burst(def.x, 1.2, 0.3, 0x9fe8ff, 48, 8);
-        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 2.3, 6.2), new THREE.Vector3((att.x + def.x) * 0.5, 1.3, 0), 44);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 2.35, 7.2), new THREE.Vector3((att.x + def.x) * 0.5, 1.3, 0), 50);
       });
       const pushP = Math.min(1, (t - 7.0) / 0.7);
       def.x = THREE.MathUtils.clamp(cin.startDefX + dir * pushP * 1.8, -4.4, 4.4);
@@ -449,7 +449,7 @@ export class CinematicDirector {
       // 0-1s: Music stops + slow zoom
       this.once(cin, 'silence', () => {
         audio.music('none');
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.1, 1.85, 3.8), new THREE.Vector3(att.x, 1.55, 0), 44);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.4, 2.0, 5.6), new THREE.Vector3((att.x + def.x) * 0.5, 1.4, 0), 48);
       });
       camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.65, 1.72, 2.15), new THREE.Vector3(att.x, 1.62, 0), 4.5, 38);
       this.pose(attRig, dt, { headX: 0.12, torsoX: 0.05 });
@@ -477,7 +477,7 @@ export class CinematicDirector {
       this.once(cin, 'scream', () => {
         audio.sfx('scream');
         audio.say('GET OUT MY CLASS!', att.def.voice.pitch, att.def.voice.rate);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.32, 1.72, 1.15), new THREE.Vector3(att.x, 1.68, 0), 30);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.95, 5.4), new THREE.Vector3(att.x, 1.45, 0), 48);
         camRig.addTrauma(0.85);
       });
       if (cin.mouthOverlay) cin.mouthOverlay.visible = Math.sin(t * 34) > -0.2;
@@ -500,7 +500,7 @@ export class CinematicDirector {
         fx.ringBurst(att.x, 1.2, 0.3, 0xff3b30, 2.4);
         fx.rageRays(att.x, 1.3, 0.3, 0xff3b30);
         fx.burst(def.x, 1.2, 0.3, 0xff5040, 65, 9);
-        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 2.2, 6.4), new THREE.Vector3(def.x, 1.2, 0), 46);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 2.3, 7.2), new THREE.Vector3(def.x, 1.2, 0), 50);
       });
       const pushP = Math.min(1, (t - 5.2) / 0.9);
       def.x = THREE.MathUtils.clamp(cin.startDefX + dir * pushP * 2.5, -4.4, 4.4);
@@ -511,7 +511,7 @@ export class CinematicDirector {
       this.once(cin, 'finisher', () => {
         audio.sfx('impact');
         fx.text3D('GET OUT MY CLASS!', '#ff473d', '#4a0000', att.x, 2.25, 0.45, 2.6, 1.6);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.65, 1.7, 4.3), new THREE.Vector3(att.x, 1.6, 0), 42);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.1, 1.95, 5.8), new THREE.Vector3(att.x, 1.45, 0), 48);
       });
       this.pose(attRig, dt, {});
       this.pose(defRig, dt, { bodyX: -1.1, hipY: 0.6 });
@@ -536,7 +536,7 @@ export class CinematicDirector {
       // 0-1s: Music stops, Valli casually looks towards opponent
       this.once(cin, 'pause', () => {
         audio.music('none');
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.1, 1.85, 3.8), new THREE.Vector3(att.x, 1.5, 0), 44);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.4, 2.0, 5.6), new THREE.Vector3((att.x + def.x) * 0.5, 1.4, 0), 48);
       });
       camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.6, 1.65, 2.4), new THREE.Vector3(att.x, 1.45, 0), 5, 40);
       this.pose(attRig, dt, { headY: 0.22 * dir });
@@ -545,7 +545,7 @@ export class CinematicDirector {
       // 1-3s: Takes out smartphone, close-up on phone, unlock + ringing sound
       this.once(cin, 'phoneOut', () => {
         audio.sfx('unlock');
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.65, 1.38, 1.45), new THREE.Vector3(att.x + dir * 0.15, 1.28, 0.25), 34);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.2, 1.75, 4.8), new THREE.Vector3(att.x, 1.35, 0), 46);
       });
       if (t > 1.55) {
         this.once(cin, 'ring', () => {
@@ -559,7 +559,7 @@ export class CinematicDirector {
       // 3-5s: Phone near ear, zoom to face, dialogue synced with mouth, serious shift
       this.once(cin, 'dialogue', () => {
         audio.say(att.def.power.voice, att.def.voice.pitch, att.def.voice.rate);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.45, 1.72, 1.55), new THREE.Vector3(att.x, 1.65, 0), 32);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.85, 5.4), new THREE.Vector3(att.x, 1.45, 0), 48);
       });
       if (cin.mouthOverlay) cin.mouthOverlay.visible = t < 4.5 && Math.sin(t * 25) > 0;
       this.pose(attRig, dt, {
@@ -575,7 +575,7 @@ export class CinematicDirector {
       const slow = t >= 5.35 && t <= 6.0 ? 0.38 : 1;
       this.once(cin, 'windup', () => {
         audio.sfx('bassdrop');
-        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.4, 3.6), new THREE.Vector3(def.x, 1.3, 0), 42);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 1.95, 6.0), new THREE.Vector3(def.x, 1.3, 0), 48);
       });
       const dashP = Math.min(1, (t - 5.0) / 0.65);
       att.x = THREE.MathUtils.lerp(cin.startAttX, cin.startDefX - dir * 1.1, dashP);
@@ -604,7 +604,7 @@ export class CinematicDirector {
       this.once(cin, 'finisher', () => {
         audio.sfx('impact');
         fx.text3D('VALLI PUNCH!', '#d69eff', '#3a0a66', att.x, 2.25, 0.45, 2.5, 1.6);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.65, 1.65, 4.2), new THREE.Vector3(att.x, 1.55, 0), 42);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.1, 1.9, 5.8), new THREE.Vector3(att.x, 1.45, 0), 48);
       });
       this.pose(attRig, dt, { armLX: -0.5, elbowL: -1.1, armRX: -0.5, elbowR: -1.1, headY: 0.1 * dir });
       this.pose(defRig, dt, { bodyX: -1.25, hipY: 0.55 });
@@ -715,7 +715,7 @@ export class CinematicDirector {
       this.once(cin, 'bossStart', () => {
         arena.setCinematicEnv({ darkness: 0.85, tintColor: 0x7a3dff });
         audio.sfx('brainwash');
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.3, 2.2, 4.4), new THREE.Vector3(att.x, 1.65, 0), 44);
+        camRig.cutTo(new THREE.Vector3(att.x + dir * 1.6, 2.2, 6.2), new THREE.Vector3((att.x + def.x) * 0.5, 1.45, 0), 48);
       });
       camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.85, 1.9, 2.6), new THREE.Vector3(att.x, 1.68, 0), 5, 38);
       this.pose(attRig, dt, { headY: 0.15 * dir });
@@ -806,7 +806,7 @@ export class CinematicDirector {
         audio.sfx('explosion');
         audio.say('AREY BETA BRAINWASH!', att.def.voice.pitch, att.def.voice.rate);
         fx.text3D('AREY BETA BRAINWASH!', '#c9a6ff', '#2a0055', att.x, 2.45, 0.45, 2.75, 1.8);
-        camRig.cutTo(new THREE.Vector3(att.x + dir * 0.75, 1.85, 4.4), new THREE.Vector3(att.x, 1.7, 0), 42);
+        camRig.cutTo(new THREE.Vector3((att.x + def.x) * 0.5, 2.05, 6.4), new THREE.Vector3((att.x + def.x) * 0.5, 1.45, 0), 48);
       });
       if (cin.mouthOverlay) cin.mouthOverlay.visible = t < 8.1 && Math.sin(t * 26) > 0;
       this.pose(attRig, dt, { armLX: -2.4, armRX: -2.4, armLZ: -0.75, armRZ: 0.75, torsoX: -0.1 });

@@ -1,5 +1,5 @@
 import type { FighterId, InputState } from '../game/types';
-import type { Fighter } from '../game/fight';
+import type { Fighter, MatchEvent } from '../game/fight';
 
 const LOBBY_HTTP = 'https://sanskara-lobby.ishaanroshanvt.workers.dev';
 const LOBBY_WS = 'wss://sanskara-lobby.ishaanroshanvt.workers.dev';
@@ -9,17 +9,23 @@ export interface FighterSnapshot {
   y: number;
   vx: number;
   vy: number;
+  moveVel: number;
   facing: 1 | -1;
   hp: number;
   maxHp: number;
   kazhap: number;
   state: Fighter['state'];
+  t: number;
+  hitKind: Fighter['hitKind'];
+  stun: number;
+  attackType?: 'punch' | 'kick';
   flash: number;
   comboCount: number;
   comboTimer: number;
 }
 
 export interface MatchSnapshot {
+  seq: number;
   time: number;
   phase: 'fight' | 'ko' | 'over';
   winner: 0 | 1 | null;
@@ -39,14 +45,31 @@ export type LobbyMessage =
   | { type: 'start'; p1: FighterId; p2: FighterId }
   | { type: 'input'; input: InputState }
   | { type: 'state'; snapshot: MatchSnapshot }
-  | { type: 'rematch' };
+  | { type: 'events'; events: MatchEvent[]; f0x: number; f1x: number }
+  | { type: 'rematch' }
+  | { type: 'rtc-offer'; sdp: RTCSessionDescriptionInit }
+  | { type: 'rtc-answer'; sdp: RTCSessionDescriptionInit }
+  | { type: 'rtc-ice'; candidate: RTCIceCandidateInit };
+
+const ICE_CONFIG: RTCConfiguration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ],
+};
 
 export class LobbyClient {
   private ws: WebSocket | null = null;
+  private pc: RTCPeerConnection | null = null;
+  private fastDc: RTCDataChannel | null = null;
   public role: 'host' | 'guest' = 'host';
   public code = '';
 
   constructor(private readonly onMessage: (msg: LobbyMessage) => void) {}
+
+  get p2pConnected(): boolean {
+    return this.fastDc !== null && this.fastDc.readyState === 'open';
+  }
 
   async createLobby(): Promise<string> {
     const res = await fetch(`${LOBBY_HTTP}/lobby/create`, { method: 'POST' });
@@ -70,6 +93,72 @@ export class LobbyClient {
     await this.connectWs(clean, 'guest');
   }
 
+  private setupPeerConnection(isInitiator: boolean): void {
+    this.closeRtc();
+    if (typeof RTCPeerConnection === 'undefined') return;
+    try {
+      const pc = new RTCPeerConnection(ICE_CONFIG);
+      this.pc = pc;
+
+      pc.onicecandidate = (evt) => {
+        if (evt.candidate) {
+          this.sendWs({ type: 'rtc-ice', candidate: evt.candidate.toJSON() });
+        }
+      };
+
+      const bindDc = (dc: RTCDataChannel) => {
+        this.fastDc = dc;
+        dc.onmessage = (evt) => {
+          if (typeof evt.data !== 'string') return;
+          try {
+            const msg = JSON.parse(evt.data) as LobbyMessage;
+            this.onMessage(msg);
+          } catch {
+            // ignore malformed
+          }
+        };
+        dc.onclose = () => {
+          if (this.fastDc === dc) this.fastDc = null;
+        };
+      };
+
+      if (isInitiator) {
+        // Unordered, zero-retransmit channel for ultra-low-latency input/state frames
+        const dc = pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 });
+        bindDc(dc);
+        void pc.createOffer().then(async (offer) => {
+          await pc.setLocalDescription(offer);
+          this.sendWs({ type: 'rtc-offer', sdp: offer });
+        }).catch(() => {});
+      } else {
+        pc.ondatachannel = (evt) => {
+          if (evt.channel.label === 'fast') bindDc(evt.channel);
+        };
+      }
+    } catch {
+      this.closeRtc();
+    }
+  }
+
+  private async handleRtcSignal(msg: LobbyMessage): Promise<void> {
+    try {
+      if (msg.type === 'rtc-offer' && this.role === 'guest') {
+        this.setupPeerConnection(false);
+        if (!this.pc) return;
+        await this.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+        const answer = await this.pc.createAnswer();
+        await this.pc.setLocalDescription(answer);
+        this.sendWs({ type: 'rtc-answer', sdp: answer });
+      } else if (msg.type === 'rtc-answer' && this.role === 'host' && this.pc) {
+        await this.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      } else if (msg.type === 'rtc-ice' && this.pc) {
+        await this.pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+      }
+    } catch {
+      // ignore ICE/SDP race errors; WebSocket relay remains active
+    }
+  }
+
   private connectWs(code: string, role: 'host' | 'guest'): Promise<void> {
     this.close();
     return new Promise((resolve, reject) => {
@@ -85,6 +174,18 @@ export class LobbyClient {
         } catch {
           return;
         }
+        if (msg.type === 'rtc-offer' || msg.type === 'rtc-answer' || msg.type === 'rtc-ice') {
+          void this.handleRtcSignal(msg);
+          return;
+        }
+        if (msg.type === 'peer_joined' && this.role === 'host') {
+          this.setupPeerConnection(true);
+        } else if (msg.type === 'joined' && msg.role === 'host' && msg.hasPeer) {
+          this.setupPeerConnection(true);
+        } else if (msg.type === 'peer_left') {
+          this.closeRtc();
+        }
+
         if (!settled) {
           if (msg.type === 'joined') {
             settled = true;
@@ -118,13 +219,46 @@ export class LobbyClient {
     });
   }
 
-  send(msg: LobbyMessage): void {
+  private sendWs(msg: LobbyMessage): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
     }
   }
 
+  /** Fast send: prefers unreliable P2P DataChannel for input/state, falls back to WebSocket. */
+  send(msg: LobbyMessage): void {
+    if ((msg.type === 'input' || msg.type === 'state') && this.fastDc && this.fastDc.readyState === 'open') {
+      try {
+        // Avoid backing up DataChannel buffer if congested
+        if (this.fastDc.bufferedAmount < 4096) {
+          this.fastDc.send(JSON.stringify(msg));
+          return;
+        }
+      } catch {
+        // fall through to WS
+      }
+    }
+    this.sendWs(msg);
+  }
+
+  /** Reliable send for events, lobby state transitions, and super triggers. */
+  sendReliable(msg: LobbyMessage): void {
+    this.sendWs(msg);
+  }
+
+  private closeRtc(): void {
+    if (this.fastDc) {
+      try { this.fastDc.close(); } catch { /* ignore */ }
+      this.fastDc = null;
+    }
+    if (this.pc) {
+      try { this.pc.close(); } catch { /* ignore */ }
+      this.pc = null;
+    }
+  }
+
   close(): void {
+    this.closeRtc();
     if (this.ws) {
       this.ws.close();
       this.ws = null;

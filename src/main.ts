@@ -4,7 +4,7 @@ import { createArena, type Arena } from './scene/arena';
 import { buildCharacter, disposeRig, animateRig, preloadFaces, rigFromScene, type Rig } from './characters/characterFactory';
 import { createArena as _unused } from './scene/arena';
 import { CHARACTERS, getCharacter } from './game/roster';
-import { Match, createFighter, type Fighter } from './game/fight';
+import { Match, attackFor, createFighter, type Fighter } from './game/fight';
 import { aiInput, createBrain, type AIBrain } from './game/ai';
 import { buildCampaign } from './game/campaign';
 import type { CharacterDef, FighterId, InputState } from './game/types';
@@ -124,6 +124,9 @@ class Game {
   private mpInputTimer = 0;
   private mpLastSentInput = '';
   private mpTargetSnap: MatchSnapshot | null = null;
+  private mpSnapSeq = 0;
+  private mpLastSeq = -1;
+  private mpPrevStates: [string, string] = ['', ''];
   private mpGuestLatched = {
     jump: false,
     punch: false,
@@ -469,7 +472,22 @@ class Game {
 
     if (this.cinematics.active && this.rigs) {
       this.cinematics.update(dt, match, this.rigs);
-      this.handleEvents(match.drain());
+      const cinEvents = match.drain();
+      if (this.mpRole === 'guest') {
+        this.handleEvents(cinEvents.filter((e) => e.type === 'super-hit'));
+      } else {
+        this.handleEvents(cinEvents);
+        if (this.mpRole === 'host') {
+          if (cinEvents.length > 0) {
+            this.lobby?.sendReliable({ type: 'events', events: cinEvents, f0x: f0.x, f1x: f1.x });
+          }
+          this.mpSyncTimer += dt;
+          if (this.mpSyncTimer >= 0.05) {
+            this.mpSyncTimer = 0;
+            this.lobby?.send({ type: 'state', snapshot: this.buildSnapshot(match) });
+          }
+        }
+      }
       this.ui.updateHUD(match);
       return;
     }
@@ -478,28 +496,29 @@ class Game {
       const pInput = this.input.playerInput();
       const serialized = `${pInput.left ? 1 : 0}${pInput.right ? 1 : 0}${pInput.jump ? 1 : 0}${pInput.block ? 1 : 0}${pInput.punch ? 1 : 0}${pInput.kick ? 1 : 0}${pInput.super ? 1 : 0}${pInput.dodge ? 1 : 0}`;
       this.mpInputTimer += dt;
-      if (serialized !== this.mpLastSentInput || this.mpInputTimer >= 0.03) {
+      if (serialized !== this.mpLastSentInput || this.mpInputTimer >= 0.033) {
         this.mpInputTimer = 0;
         this.mpLastSentInput = serialized;
         this.lobby?.send({ type: 'input', input: pInput });
       }
       if (match.phase === 'fight') {
-        // Local responsive prediction for P2 (guest) horizontal movement & animation clock
         const moveDir = (pInput.right ? 1 : 0) - (pInput.left ? 1 : 0);
         if (moveDir !== 0 && (f1.state === 'idle' || f1.state === 'walk' || f1.state === 'run')) {
-          f1.x = Math.max(-4.5, Math.min(4.5, f1.x + moveDir * f1.def.speed * dt * 0.65));
+          f1.x = Math.max(-4.5, Math.min(4.5, f1.x + moveDir * f1.def.speed * dt * 0.72));
         }
         f0.t += dt;
         f1.t += dt;
+        f0.flash = Math.max(0, f0.flash - dt * 6);
+        f1.flash = Math.max(0, f1.flash - dt * 6);
         if (this.mpTargetSnap) {
-          const blend = Math.min(1, dt * 30);
+          const blend = Math.min(1, dt * 28);
           for (let i = 0; i < 2; i++) {
             const f = match.fighters[i];
             const s = this.mpTargetSnap.fighters[i];
-            const predX = s.x + s.vx * Math.min(dt, 0.03);
-            const predY = Math.max(0, s.y + s.vy * Math.min(dt, 0.03));
-            f.x = Math.abs(predX - f.x) > 0.9 ? predX : f.x + (predX - f.x) * blend;
-            f.y = Math.abs(predY - f.y) > 0.8 ? predY : f.y + (predY - f.y) * blend;
+            const predX = s.x + s.vx * Math.min(dt, 0.035);
+            const predY = Math.max(0, s.y + s.vy * Math.min(dt, 0.035));
+            f.x = Math.abs(predX - f.x) > 0.75 ? predX : f.x + (predX - f.x) * blend;
+            f.y = Math.abs(predY - f.y) > 0.65 ? predY : f.y + (predY - f.y) * blend;
           }
         }
       }
@@ -531,14 +550,24 @@ class Game {
       p2Input = aiInput(f1, f0, dt, this.brain, Math.random, match.round);
     }
     match.update(dt, playerInput, p2Input);
+    const drainedEvents = match.drain();
     if (this.mpRole === 'host') {
       this.mpSyncTimer += dt;
-      if (this.mpSyncTimer >= 0.016) {
+      const stateChanged =
+        f0.state !== this.mpPrevStates[0] ||
+        f1.state !== this.mpPrevStates[1] ||
+        drainedEvents.length > 0;
+      if (stateChanged || this.mpSyncTimer >= 0.033) {
         this.mpSyncTimer = 0;
+        this.mpPrevStates[0] = f0.state;
+        this.mpPrevStates[1] = f1.state;
         this.lobby?.send({ type: 'state', snapshot: this.buildSnapshot(match) });
       }
+      if (drainedEvents.length > 0) {
+        this.lobby?.sendReliable({ type: 'events', events: drainedEvents, f0x: f0.x, f1x: f1.x });
+      }
     }
-    this.handleEvents(match.drain());
+    this.handleEvents(drainedEvents);
     if (this.cinematics.active && this.rigs) {
       this.ui.updateHUD(match);
       return;
@@ -1036,6 +1065,15 @@ class Game {
         if (msg.input.dodge) this.mpGuestLatched.dodge = true;
       } else if (msg.type === 'state' && this.mpRole === 'guest') {
         this.applySnapshot(msg.snapshot);
+      } else if (msg.type === 'events' && this.mpRole === 'guest') {
+        if (this.match) {
+          this.match.fighters[0].x = msg.f0x;
+          this.match.fighters[1].x = msg.f1x;
+          const filtered = msg.events.filter(
+            (e) => e.type !== 'end' && !(this.cinematics.active && e.type === 'super-hit'),
+          );
+          this.handleEvents(filtered);
+        }
       }
     };
 
@@ -1140,6 +1178,9 @@ class Game {
     this.mpInputTimer = 0;
     this.mpLastSentInput = '';
     this.mpTargetSnap = null;
+    this.mpSnapSeq = 0;
+    this.mpLastSeq = -1;
+    this.mpPrevStates = ['', ''];
     this.arena.setBossMode(false);
     this.ui.show(null);
     this.ui.showHUD(true);
@@ -1151,48 +1192,43 @@ class Game {
   }
 
   private buildSnapshot(match: Match): MatchSnapshot {
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    const pack = (f: Match['fighters'][0]) => ({
+      x: r3(f.x),
+      y: r3(f.y),
+      vx: r3(f.vx),
+      vy: r3(f.vy),
+      moveVel: r3(f.moveVel),
+      facing: f.facing,
+      hp: Math.round(f.hp * 10) / 10,
+      maxHp: f.maxHp,
+      kazhap: Math.round(f.kazhap * 10) / 10,
+      state: f.state,
+      t: r3(f.t),
+      hitKind: f.hitKind,
+      stun: r3(f.stun),
+      attackType: f.attack?.type,
+      flash: r3(f.flash),
+      comboCount: f.comboCount,
+      comboTimer: r3(f.comboTimer),
+    });
     return {
-      time: match.time,
+      seq: ++this.mpSnapSeq,
+      time: r3(match.time),
       phase: match.phase,
       winner: match.winner,
       reason: match.reason,
-      hitstop: match.hitstop,
-      koTime: match.koTime,
-      fighters: [
-        {
-          x: match.fighters[0].x,
-          y: match.fighters[0].y,
-          vx: match.fighters[0].vx,
-          vy: match.fighters[0].vy,
-          facing: match.fighters[0].facing,
-          hp: match.fighters[0].hp,
-          maxHp: match.fighters[0].maxHp,
-          kazhap: match.fighters[0].kazhap,
-          state: match.fighters[0].state,
-          flash: match.fighters[0].flash,
-          comboCount: match.fighters[0].comboCount,
-          comboTimer: match.fighters[0].comboTimer,
-        },
-        {
-          x: match.fighters[1].x,
-          y: match.fighters[1].y,
-          vx: match.fighters[1].vx,
-          vy: match.fighters[1].vy,
-          facing: match.fighters[1].facing,
-          hp: match.fighters[1].hp,
-          maxHp: match.fighters[1].maxHp,
-          kazhap: match.fighters[1].kazhap,
-          state: match.fighters[1].state,
-          flash: match.fighters[1].flash,
-          comboCount: match.fighters[1].comboCount,
-          comboTimer: match.fighters[1].comboTimer,
-        },
-      ],
+      hitstop: r3(match.hitstop),
+      koTime: r3(match.koTime),
+      fighters: [pack(match.fighters[0]), pack(match.fighters[1])],
     };
   }
 
   private applySnapshot(snap: MatchSnapshot): void {
     if (!this.match) return;
+    if (snap.seq <= this.mpLastSeq) return;
+    this.mpLastSeq = snap.seq;
+
     const prevPhase = this.match.phase;
     this.mpTargetSnap = snap;
     this.match.time = snap.time;
@@ -1205,18 +1241,24 @@ class Game {
       const f = this.match.fighters[i];
       const s = snap.fighters[i];
       const prevState = f.state;
-      const prevHp = f.hp;
-      if (Math.abs(s.x - f.x) > 1.2) f.x = s.x;
-      if (Math.abs(s.y - f.y) > 0.9) f.y = s.y;
+      if (!this.cinematics.active) {
+        if (Math.abs(s.x - f.x) > 0.9) f.x = s.x;
+        if (Math.abs(s.y - f.y) > 0.7) f.y = s.y;
+      }
       f.vx = s.vx;
       f.vy = s.vy;
+      f.moveVel = s.moveVel;
       f.facing = s.facing;
       f.hp = s.hp;
       f.maxHp = s.maxHp;
       f.kazhap = s.kazhap;
       f.state = s.state;
-      if (prevState !== s.state) f.t = 0;
-      if (s.hp < prevHp) this.audio.sfx('punch');
+      f.hitKind = s.hitKind;
+      f.stun = s.stun;
+      f.attack = s.attackType ? attackFor(f, s.attackType) : null;
+      if (prevState !== s.state || Math.abs(f.t - s.t) > 0.14) {
+        f.t = s.t;
+      }
       f.flash = s.flash;
       f.comboCount = s.comboCount;
       f.comboTimer = s.comboTimer;

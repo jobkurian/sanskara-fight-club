@@ -27,7 +27,7 @@ export interface Arena {
   cheer(amount?: number): void;
 }
 
-export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Arena {
+export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer, isMobile = false): Arena {
   const group = new THREE.Group();
   scene.add(group);
 
@@ -356,13 +356,13 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     );
     stick.rotation.z = Math.PI / 2 + tilt;
     stick.position.set(x, 2.49, -7.33);
-    stick.castShadow = true;
+    stick.castShadow = false;
     details.add(stick);
   });
 
   const duster = new THREE.Group();
   const dusterBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.13), mat({ color: 0x7a4a2a, roughness: 0.7 }));
-  dusterBody.castShadow = true;
+  dusterBody.castShadow = false;
   const dusterFelt = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.025, 0.12), mat({ color: 0x2c2a2a, roughness: 1 }));
   dusterFelt.position.y = -0.035;
   duster.add(dusterBody, dusterFelt);
@@ -370,7 +370,7 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   details.add(duster);
 
   // Slow classroom dust catching the light.
-  const dustCount = 190;
+  const dustCount = isMobile ? 70 : 190;
   const dustPositions = new Float32Array(dustCount * 3);
   const dustSpeeds = new Float32Array(dustCount);
   for (let i = 0; i < dustCount; i++) {
@@ -494,7 +494,8 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   const key = new THREE.DirectionalLight(0xfff1d6, 2.4);
   key.position.set(6.5, 10.5, 7.5);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  const shadowSize = isMobile ? 512 : 1024;
+  key.shadow.mapSize.set(shadowSize, shadowSize);
   key.shadow.camera.left = -9;
   key.shadow.camera.right = 9;
   key.shadow.camera.top = 8;

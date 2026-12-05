@@ -1094,27 +1094,31 @@ kbd {
 
 @media (max-width: 720px) {
   .roster { gap: 8px; }
+  .panel {
+    padding: 16px 14px;
+    border-width: 4px;
+    box-shadow: 0 8px 0 var(--ink);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
   #hud {
-    padding: 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: start;
     gap: 8px;
   }
-  .fighter-hud { width: auto; min-width: 0; }
+  .fighter-hud { width: auto; min-width: 0; gap: 4px; }
   .name-row { font-size: 12px; gap: 5px; max-width: 100%; }
   .name-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .bar { border-width: 2px; border-radius: 7px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
+  .bar.health { height: 18px; }
+  .bar.kazhap { height: 13px; }
   .kz-text { font-size: 10px; }
 }
 
 @media (max-width: 460px) {
   .hud-portrait { display: none; }
-}
-
-@media (max-width: 340px) {
-  .touch-btn { width: 46px; height: 46px; font-size: 12px; }
-  .touch-actions { grid-template-columns: repeat(2, 54px); gap: 6px; }
-  .touch-btn.act { width: 54px; height: 46px; font-size: 11px; }
 }
 
 @media (max-height: 780px) and (min-width: 761px) {
@@ -1129,6 +1133,16 @@ kbd {
   .disclaimer-card p { margin-bottom: 8px; font-size: 12.5px; }
   #title .logo { max-height: 36vh; width: auto; }
   .kicker, .hint { display: none; }
+  .panel { padding: 14px 18px; border-width: 4px; max-height: calc(100dvh - 16px); overflow-y: auto; }
+  #hud {
+    padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 6px max(14px, env(safe-area-inset-left));
+    gap: 10px;
+  }
+  .fighter-hud { width: min(36vw, 340px); gap: 4px; }
+  .name-row { font-size: 13px; gap: 6px; }
+  .bar { border-width: 2px; border-radius: 6px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
+  .bar.health { height: 15px; }
+  .bar.kazhap { height: 11px; }
   .roster { grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(98vw, 920px); gap: 8px; }
   .card-portrait { aspect-ratio: auto; height: clamp(68px, 26vh, 130px); }
   .card-body { padding: 6px 8px; }
@@ -1328,36 +1342,98 @@ kbd {
 }
 .touch-actions {
   display: grid;
-  grid-template-columns: repeat(2, 68px);
+  grid-template-columns: repeat(2, 66px);
   gap: 8px;
 }
 .touch-btn {
-  width: 58px;
-  height: 54px;
+  width: 54px;
+  height: 48px;
   border-radius: 14px;
-  border: 3px solid var(--ink);
-  background: rgba(255, 246, 224, 0.82);
-  color: var(--ink);
+  border: 1.5px solid rgba(255, 246, 224, 0.34);
+  background: linear-gradient(180deg, rgba(36, 26, 30, 0.78), rgba(16, 11, 14, 0.86));
+  color: #fff6e0;
   font-family: var(--font);
   font-size: 13px;
-  letter-spacing: 0.5px;
-  box-shadow: 0 4px 0 var(--ink);
+  letter-spacing: 0.7px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 rgba(0, 0, 0, 0.65);
+  transition: transform 0.06s ease-out;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
-.touch-btn.act { width: 68px; height: 54px; }
-.touch-btn.super { background: rgba(255, 204, 51, 0.92); }
-.touch-btn.dodge { background: rgba(212, 238, 255, 0.88); }
-.touch-btn.block { background: rgba(255, 220, 190, 0.88); font-size: 11px; }
+.touch-btn.act { width: 66px; height: 48px; font-size: 12px; }
+.touch-btn[data-touch-action="punch"] {
+  border-color: rgba(255, 179, 71, 0.72);
+  color: #ffd48a;
+  background: linear-gradient(180deg, rgba(72, 42, 16, 0.82), rgba(32, 16, 8, 0.88));
+}
+.touch-btn[data-touch-action="kick"] {
+  border-color: rgba(255, 99, 99, 0.72);
+  color: #ffb0b0;
+  background: linear-gradient(180deg, rgba(78, 22, 26, 0.82), rgba(34, 10, 14, 0.88));
+}
+.touch-btn.super {
+  border-color: rgba(255, 210, 63, 0.86);
+  color: #ffe785;
+  background: linear-gradient(180deg, rgba(92, 54, 18, 0.88), rgba(46, 16, 54, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 242, 160, 0.35), 0 3px 0 rgba(0, 0, 0, 0.7);
+}
+.touch-btn.dodge {
+  border-color: rgba(92, 225, 255, 0.68);
+  color: #a8f0ff;
+  background: linear-gradient(180deg, rgba(16, 52, 68, 0.82), rgba(8, 24, 34, 0.88));
+}
+.touch-btn.block {
+  border-color: rgba(155, 195, 255, 0.55);
+  color: #cfe3ff;
+  font-size: 11px;
+}
 .touch-btn.active, .touch-btn:active {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--ink);
-  background: var(--yellow);
+  transform: translateY(2px) scale(0.96);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 0 rgba(0, 0, 0, 0.75);
+  background: rgba(255, 210, 63, 0.92);
+  border-color: #fff6e0;
+  color: #160f12;
+  text-shadow: none;
+}
+
+.mobile-only { display: none !important; }
+.btn-hud-fs {
+  pointer-events: auto;
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 60;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 2px solid #ffd23f;
+  background: rgba(26, 17, 19, 0.84);
+  color: #ffd23f;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 @media (pointer: coarse), (hover: none) {
+  .mobile-only { display: inline-flex !important; align-items: center; justify-content: center; }
   .touch-controls { display: flex; }
-  .btn-hud-menu { min-width: 44px; min-height: 44px; font-size: 20px; display: flex; align-items: center; justify-content: center; }
+  #hud { padding-right: max(50px, calc(env(safe-area-inset-right) + 46px)); }
+  .btn-hud-menu { min-width: 36px; min-height: 36px; font-size: 17px; display: flex; align-items: center; justify-content: center; }
+}
+
+@media (max-height: 520px) {
+  .touch-controls { bottom: max(8px, env(safe-area-inset-bottom)); padding: 0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right)); }
+  .touch-pad, .touch-pad-row { gap: 6px; }
+  .touch-actions { grid-template-columns: repeat(2, 60px); gap: 6px; }
+  .touch-btn { width: 48px; height: 42px; font-size: 12px; border-radius: 12px; }
+  .touch-btn.act { width: 60px; height: 42px; font-size: 11px; }
+}
+
+@media (max-width: 340px) {
+  .touch-btn { width: 44px; height: 42px; font-size: 11px; }
+  .touch-actions { grid-template-columns: repeat(2, 54px); gap: 6px; }
+  .touch-btn.act { width: 54px; height: 42px; font-size: 10.5px; }
 }
 
 /* ---------------- 1v1 online lobby ---------------- */

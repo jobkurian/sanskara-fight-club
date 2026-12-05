@@ -166,7 +166,7 @@ class Game {
       antialias: !isCoarse,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarse ? 1 : 1.25));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarse ? 1.45 : 1.35));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -177,7 +177,7 @@ class Game {
     this.scene.fog = new THREE.Fog(0x2a2020, 22, 52);
 
     this.camRig = new CameraRig(window.innerWidth / window.innerHeight);
-    this.arena = createArena(this.scene, this.renderer);
+    this.arena = createArena(this.scene, this.renderer, isCoarse);
     this.audio = new AudioEngine(this.settings);
     this.fx = new FX(this.scene, document.getElementById('fx-layer') as HTMLElement, this.settings);
     this.cinematics = new CinematicDirector({
@@ -270,6 +270,7 @@ class Game {
     this.setupLobby();
     this.setupLeaderboard();
     this.setupDebug();
+    this.setupFullscreen();
     this.setupScreenshotShield();
     this.toTitle();
     this.timer.connect(document);
@@ -1928,6 +1929,50 @@ class Game {
     match.winner = 0;
     match.phase = 'over';
     this.beginEnding();
+  }
+
+  private setupFullscreen(): void {
+    const titleBtn = document.getElementById('btnFullscreen') as HTMLButtonElement | null;
+    const hudBtn = document.getElementById('btnMobileFs') as HTMLButtonElement | null;
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const supported = Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+    if (!supported) {
+      titleBtn?.classList.add('hidden');
+      hudBtn?.classList.add('hidden');
+      return;
+    }
+
+    const toggle = (): void => {
+      const active = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      if (active) {
+        void (document.exitFullscreen?.() ?? doc.webkitExitFullscreen?.());
+      } else {
+        void (docEl.requestFullscreen?.() ?? docEl.webkitRequestFullscreen?.());
+      }
+    };
+
+    const syncLabel = (): void => {
+      const active = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      if (titleBtn) titleBtn.textContent = active ? 'EXIT FULL' : 'FULLSCREEN';
+      if (hudBtn) hudBtn.textContent = active ? '✕' : '⛶';
+    };
+
+    titleBtn?.addEventListener('click', () => {
+      toggle();
+      titleBtn.blur();
+    });
+    hudBtn?.addEventListener('click', () => {
+      toggle();
+      hudBtn.blur();
+    });
+    document.addEventListener('fullscreenchange', syncLabel);
+    document.addEventListener('webkitfullscreenchange', syncLabel);
   }
 
   private setupScreenshotShield(): void {

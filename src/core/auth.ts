@@ -3,6 +3,18 @@ import type { DevLaunchMode } from './admin';
 const API_BASE = 'https://sanskara-token-gate.ishaanroshanvt.workers.dev';
 const UNLOCKED_STORAGE_KEY = 'sfc_browser_unlocked_v1';
 const VERIFIED_NAME_KEY = 'sfc_verified_name_v1';
+const VERIFIED_INSTA_KEY = 'sfc_verified_instagram_v1';
+
+export function getLocalIdentity(): { name: string; instagram: string } {
+  try {
+    return {
+      name: localStorage.getItem(VERIFIED_NAME_KEY) || 'Player',
+      instagram: localStorage.getItem(VERIFIED_INSTA_KEY) || '',
+    };
+  } catch {
+    return { name: 'Player', instagram: '' };
+  }
+}
 
 function getStoredVerifiedName(): string | null {
   try {
@@ -106,10 +118,11 @@ function getStoredTokenHash(): string | null {
   }
 }
 
-function markBrowserUnlocked(firstName: string, tokenHash: string): void {
+function markBrowserUnlocked(firstName: string, tokenHash: string, instagram = ''): void {
   try {
     localStorage.setItem(UNLOCKED_STORAGE_KEY, '1');
     localStorage.setItem(VERIFIED_NAME_KEY, firstName);
+    if (instagram) localStorage.setItem(VERIFIED_INSTA_KEY, instagram);
     localStorage.setItem(TOKEN_HASH_KEY, tokenHash);
   } catch {
     // Ignore storage errors in restricted environments
@@ -320,7 +333,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ token, hash: data.hash, firstName, instagram }),
           }).catch(() => {});
-          markBrowserUnlocked(firstName, data.hash);
+          markBrowserUnlocked(firstName, data.hash, instagram);
           startHeartbeat(data.hash);
           await promptDisclaimer();
           title.classList.remove('hidden');

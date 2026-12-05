@@ -40,9 +40,9 @@ export type LobbyMessage =
   | { type: 'peer_joined' }
   | { type: 'peer_left' }
   | { type: 'error'; error: string }
-  | { type: 'select'; fighterId: FighterId }
+  | { type: 'select'; fighterId: FighterId; name?: string; instagram?: string }
   | { type: 'ready'; ready: boolean }
-  | { type: 'start'; p1: FighterId; p2: FighterId }
+  | { type: 'start'; p1: FighterId; p2: FighterId; p1Label?: string; p2Label?: string }
   | { type: 'input'; input: InputState }
   | { type: 'state'; snapshot: MatchSnapshot }
   | { type: 'events'; events: MatchEvent[]; f0x: number; f1x: number }

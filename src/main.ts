@@ -10,7 +10,7 @@ import { buildCampaign } from './game/campaign';
 import type { CharacterDef, FighterId, InputState } from './game/types';
 import { Input } from './core/input';
 import { LobbyClient, type LobbyMessage, type MatchSnapshot } from './core/multiplayer';
-import { requireAccessToken, loadAccountProgress, saveAccountProgress, addAccountPoints, fetchLeaderboard } from './core/auth';
+import { requireAccessToken, loadAccountProgress, saveAccountProgress, addAccountPoints, fetchLeaderboard, getLocalIdentity } from './core/auth';
 import type { DevLaunchMode } from './core/admin';
 import { loadSettings, saveSettings, type GameSettings } from './core/settings';
 import { AudioEngine } from './audio/audio';
@@ -136,6 +136,8 @@ class Game {
   };
   private mpP1: FighterId = 'roy';
   private mpP2: FighterId = 'rajan';
+  private mpP1Label = 'P1';
+  private mpP2Label = 'P2';
   private mpGuestReady = false;
   private mpHasPeer = false;
   private privacyActive = false;
@@ -760,8 +762,17 @@ class Game {
     if (this.mpRole !== null) {
       this.audio.music(won ? 'victory' : 'none');
       if (won) this.audio.sfx('win');
+      else this.audio.sfx('lose');
       this.state = 'result';
-      this.ui.showResult(won, won ? `${match.fighters[0].def.name} wins the 1v1!` : `${match.fighters[1].def.name} wins the 1v1!`, true);
+      this.ui.showResult(won, won ? `${this.mpP1Label} vs ${this.mpP2Label}` : `${this.mpP2Label} wins the 1v1!`, false);
+      const nextBtn = document.getElementById('btnResultNext');
+      if (nextBtn) {
+        nextBtn.textContent = 'REMATCH';
+        nextBtn.onclick = () => {
+          this.lobby?.send({ type: 'rematch' });
+          this.startMultiplayerMatch(this.mpP1, this.mpP2);
+        };
+      }
       return;
     }
     const opponentId = this.campaign[this.roundIndex] ?? 'swami';
@@ -985,10 +996,13 @@ class Game {
     const roomMsg = document.getElementById('lobbyRoomMsg');
     const fighterBtns = document.querySelectorAll<HTMLButtonElement>('[data-mp-fighter]');
 
+    const myId = getLocalIdentity();
+    const myLabel = myId.instagram ? `${myId.name} (@${myId.instagram})` : myId.name;
+
     const renderLobby = () => {
       if (codeDisplay) codeDisplay.textContent = this.lobby?.code || '------';
-      if (p1Fighter) p1Fighter.textContent = getCharacter(this.mpP1).name;
-      if (p2Fighter) p2Fighter.textContent = this.mpHasPeer || this.mpRole === 'guest' ? getCharacter(this.mpP2).name : '---';
+      if (p1Fighter) p1Fighter.textContent = `${getCharacter(this.mpP1).name} · ${this.mpP1Label}`;
+      if (p2Fighter) p2Fighter.textContent = this.mpHasPeer || this.mpRole === 'guest' ? `${getCharacter(this.mpP2).name} · ${this.mpP2Label}` : '---';
       if (p1Status) p1Status.textContent = 'Connected';
       if (p2Status) {
         if (!this.mpHasPeer && this.mpRole === 'host') p2Status.textContent = 'Waiting for P2...';
@@ -1154,7 +1168,7 @@ class Game {
 
     btnStart?.addEventListener('click', () => {
       if (this.mpRole !== 'host' || !this.mpHasPeer) return;
-      this.lobby?.send({ type: 'start', p1: this.mpP1, p2: this.mpP2 });
+      this.lobby?.send({ type: 'start', p1: this.mpP1, p2: this.mpP2, p1Label: this.mpP1Label, p2Label: this.mpP2Label });
       this.startMultiplayerMatch(this.mpP1, this.mpP2);
     });
   }

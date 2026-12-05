@@ -234,6 +234,36 @@ function promptDisclaimer(): Promise<void> {
   });
 }
 
+function promptMobileNotice(): Promise<void> {
+  const isMobile =
+    window.matchMedia('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  if (!isMobile) return Promise.resolve();
+
+  const screen = document.getElementById('mobileNotice');
+  const btn = document.getElementById('btnMobileNoticeOk') as HTMLButtonElement | null;
+  if (!screen || !btn) return Promise.resolve();
+
+  screen.classList.remove('hidden');
+  btn.focus();
+
+  return new Promise((resolve) => {
+    const done = (): void => {
+      window.removeEventListener('keydown', onKey);
+      screen.classList.add('hidden');
+      resolve();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        done();
+      }
+    };
+    btn.addEventListener('click', done, { once: true });
+    window.addEventListener('keydown', onKey);
+  });
+}
+
 export async function requireAccessToken(): Promise<DevLaunchMode | null> {
   const gate = document.getElementById('gate');
   const title = document.getElementById('title');
@@ -270,6 +300,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
       }
     })();
     await promptDisclaimer();
+    await promptMobileNotice();
     if (getStoredTokenHash()) {
       title.classList.remove('hidden');
     }
@@ -282,6 +313,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
     if (statusRes.ok && statusData.enabled === false) {
       gate.classList.add('hidden');
       await promptDisclaimer();
+      await promptMobileNotice();
       title.classList.remove('hidden');
       return consumeDevLaunch();
     }
@@ -336,6 +368,7 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
           markBrowserUnlocked(firstName, data.hash, instagram);
           startHeartbeat(data.hash);
           await promptDisclaimer();
+          await promptMobileNotice();
           title.classList.remove('hidden');
           resolve(consumeDevLaunch());
           return;

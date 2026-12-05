@@ -140,6 +140,15 @@
           </div>
         </section>
 
+        <!-- ===== mobile notice ===== -->
+        <section id="mobileNotice" class="screen hidden">
+          <div class="panel narrow gate-panel">
+            <h2>BEST PLAYED ON PC</h2>
+            <p>This game is best played on a <b>PC</b>. Visual quality and performance will be reduced on a phone.</p>
+            <button type="button" id="btnMobileNoticeOk" class="big-btn">CONTINUE ANYWAY</button>
+          </div>
+        </section>
+
         <!-- ===== title ===== -->
         <section id="title" class="screen hidden">
           <div class="title-wrap">
@@ -159,6 +168,7 @@
                 <button id="btnHow" class="btn">HOW TO PLAY</button>
                 <button id="btnSettings" class="btn">SETTINGS</button>
                 <button id="btnMute" class="btn small">SOUND: ON</button>
+                <button id="btnFullscreen" class="btn small mobile-only">FULLSCREEN</button>
               </div>
             </div>
             <div class="hint">Press <b>ENTER</b> to fight &middot; keyboard only, no click-to-focus</div>
@@ -373,6 +383,7 @@
         </section>
 
         <div id="fx-layer"></div>
+        <button id="btnMobileFs" class="btn-hud-fs mobile-only" type="button" aria-label="Toggle Fullscreen" title="Fullscreen">&#x26F6;</button>
 
         <!-- ===== debug (only with ?debug=1) ===== -->
         <aside id="debug" class="hidden">

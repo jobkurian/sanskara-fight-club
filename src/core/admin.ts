@@ -356,6 +356,9 @@ export function setupAdminPanel(
       newList.textContent = data.tokens.join('\n');
       newTokensBox.classList.remove('hidden');
       await refreshList();
+    } catch (err) {
+      newList.textContent = err instanceof Error ? `Error: ${err.message}` : 'Failed to generate tokens.';
+      newTokensBox.classList.remove('hidden');
     } finally {
       btnGen.disabled = false;
     }

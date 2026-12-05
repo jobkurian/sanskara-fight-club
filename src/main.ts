@@ -1213,7 +1213,7 @@ class Game {
     if (this.endingStage === 3) {
       this.teaserT += dt;
 
-      // 1.75 s after "Whats next...?" fades in, the teaser cue hits.
+      // 1.75 s after "Whose next...?" fades in, the teaser cue hits.
       if (!this.teaserAudio && this.teaserT >= 1.75) {
         this.teaserAudio = true;
         this.audio.playStinger('next-season', 1);

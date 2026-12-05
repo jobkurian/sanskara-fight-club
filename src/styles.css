@@ -701,6 +701,53 @@ kbd {
   100% { transform: scale(1); filter: brightness(1); }
 }
 .ending-teaser.teaser-hit .teaser-sub { animation: teaserIn 1s ease-out 1.05s forwards, readyBlink 1.8s infinite alternate 2s; }
+/* Season-2 identity: a shadowed figure looms out of the dark behind the question. */
+.teaser-shadow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: min(74vmin, 570px);
+  aspect-ratio: 640 / 650;
+  transform: translate(-50%, -58%) scale(1.14);
+  pointer-events: none;
+  opacity: 0;
+}
+/* cold halo so the shadow figure separates from the black. */
+.teaser-shadow::before {
+  content: "";
+  position: absolute;
+  inset: -6% -10%;
+  background: radial-gradient(ellipse at 50% 55%, rgba(160, 107, 255, 0.32) 0%, rgba(232, 53, 44, 0.14) 45%, rgba(0, 0, 0, 0) 72%);
+  filter: blur(24px);
+}
+.teaser-shadow img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  -webkit-mask-image: radial-gradient(ellipse 60% 58% at 50% 52%, #000 36%, rgba(0, 0, 0, 0.7) 62%, rgba(0, 0, 0, 0) 84%);
+  mask-image: radial-gradient(ellipse 60% 58% at 50% 52%, #000 36%, rgba(0, 0, 0, 0.7) 62%, rgba(0, 0, 0, 0) 84%);
+  position: relative;
+  z-index: 1;
+  filter: saturate(0.75) contrast(1.12) brightness(1.24);
+}
+.ending-teaser.teaser-live .teaser-shadow {
+  animation: shadowRise 4.2s cubic-bezier(0.16, 1, 0.3, 1) 0.3s forwards;
+}
+.ending-teaser.teaser-live .teaser-shadow img {
+  animation: shadowBreathe 7s ease-in-out 4s infinite alternate;
+}
+@keyframes shadowRise {
+  0% { opacity: 0; transform: translate(-50%, -56%) scale(1.2); filter: blur(12px) brightness(1.6); }
+  60% { opacity: 0.95; }
+  100% { opacity: 0.9; transform: translate(-50%, -58%) scale(1); filter: blur(0) brightness(1); }
+}
+@keyframes shadowBreathe {
+  from { transform: scale(1); }
+  to { transform: scale(1.045) translateY(-0.6%); }
+}
+.teaser-kicker, .teaser-text, .teaser-sub, .teaser-season { position: relative; z-index: 1; }
 .teaser-kicker {
   font-size: clamp(9px, 1.15vw, 15px);
   letter-spacing: 0.62em;
@@ -739,6 +786,40 @@ kbd {
   91% { opacity: 0.66; }
 }
 @keyframes teaserGlow { to { opacity: 1; } }
+/* "SEASON 2" stamp slams in once the teaser cue has landed. */
+.teaser-season {
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+  margin-top: 0.15em;
+  opacity: 0;
+}
+.teaser-season b {
+  font-size: clamp(9px, 1.15vw, 15px);
+  font-weight: 600;
+  letter-spacing: 0.55em;
+  padding-left: 0.55em;
+  color: rgba(255, 245, 223, 0.62);
+}
+.teaser-season i {
+  font-style: normal;
+  font-size: clamp(30px, 4.8vw, 62px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #fff6df 0%, #ffcf3f 52%, #e8352c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 26px rgba(232, 53, 44, 0.6));
+}
+.ending-teaser.teaser-hit .teaser-season {
+  animation: seasonSlam 0.72s cubic-bezier(0.2, 1.7, 0.3, 1) 0.35s forwards;
+}
+@keyframes seasonSlam {
+  0% { opacity: 0; transform: scale(2.5) rotate(-7deg); filter: blur(18px); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: none; filter: blur(0); }
+}
 /* studio card: animated in with a full effects stack */
 .ending-final {
   position: relative;

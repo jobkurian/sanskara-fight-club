@@ -392,7 +392,7 @@ export class UI {
     }
   }
 
-  /** Black-out + "Whats next...?" next-season teaser. */
+  /** Black-out + "Whose next...?" next-season teaser. */
   showEndingTeaser(): void {
     this.screens.ending.classList.add('fade-black');
     this.screens.ending.classList.remove('cutscene');

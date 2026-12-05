@@ -59,6 +59,99 @@ const ICE_CONFIG: RTCConfiguration = {
   ],
 };
 
+function packWire(msg: LobbyMessage): string {
+  if (msg.type === 'input') {
+    const inp = msg.input;
+    const mask =
+      (inp.left ? 1 : 0) |
+      (inp.right ? 2 : 0) |
+      (inp.jump ? 4 : 0) |
+      (inp.block ? 8 : 0) |
+      (inp.punch ? 16 : 0) |
+      (inp.kick ? 32 : 0) |
+      (inp.super ? 64 : 0) |
+      (inp.dodge ? 128 : 0);
+    return `["i",${mask}]`;
+  }
+  if (msg.type === 'state') {
+    const s = msg.snapshot;
+    const pf = (f: FighterSnapshot) => [
+      f.x, f.y, f.vx, f.vy, f.moveVel, f.facing, f.hp, f.maxHp, f.kazhap,
+      f.state, f.t, f.hitKind, f.stun, f.attackType ?? '', f.flash, f.comboCount, f.comboTimer,
+    ];
+    return JSON.stringify([
+      's', s.seq, s.time, s.phase === 'fight' ? 0 : s.phase === 'ko' ? 1 : 2,
+      s.winner ?? -1, s.reason === 'ko' ? 0 : 1, s.hitstop, s.koTime,
+      pf(s.fighters[0]), pf(s.fighters[1]),
+    ]);
+  }
+  return JSON.stringify(msg);
+}
+
+function unpackWire(raw: string): LobbyMessage | null {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      if (parsed[0] === 'i') {
+        const m = parsed[1] as number;
+        return {
+          type: 'input',
+          input: {
+            left: (m & 1) !== 0,
+            right: (m & 2) !== 0,
+            jump: (m & 4) !== 0,
+            block: (m & 8) !== 0,
+            punch: (m & 16) !== 0,
+            kick: (m & 32) !== 0,
+            super: (m & 64) !== 0,
+            dodge: (m & 128) !== 0,
+          },
+        };
+      }
+      if (parsed[0] === 's') {
+        const uf = (a: unknown[]): FighterSnapshot => ({
+          x: a[0] as number,
+          y: a[1] as number,
+          vx: a[2] as number,
+          vy: a[3] as number,
+          moveVel: a[4] as number,
+          facing: a[5] as 1 | -1,
+          hp: a[6] as number,
+          maxHp: a[7] as number,
+          kazhap: a[8] as number,
+          state: a[9] as Fighter['state'],
+          t: a[10] as number,
+          hitKind: a[11] as Fighter['hitKind'],
+          stun: a[12] as number,
+          attackType: (a[13] as string) ? (a[13] as 'punch' | 'kick') : undefined,
+          flash: a[14] as number,
+          comboCount: a[15] as number,
+          comboTimer: a[16] as number,
+        });
+        const p = parsed[3] as number;
+        const w = parsed[4] as number;
+        return {
+          type: 'state',
+          snapshot: {
+            seq: parsed[1] as number,
+            time: parsed[2] as number,
+            phase: p === 0 ? 'fight' : p === 1 ? 'ko' : 'over',
+            winner: w === 0 || w === 1 ? w : null,
+            reason: (parsed[5] as number) === 0 ? 'ko' : 'time',
+            hitstop: parsed[6] as number,
+            koTime: parsed[7] as number,
+            fighters: [uf(parsed[8] as unknown[]), uf(parsed[9] as unknown[])],
+          },
+        };
+      }
+      return null;
+    }
+    return parsed as LobbyMessage;
+  } catch {
+    return null;
+  }
+}
+
 export class LobbyClient {
   private ws: WebSocket | null = null;
   private pc: RTCPeerConnection | null = null;
@@ -111,12 +204,8 @@ export class LobbyClient {
         this.fastDc = dc;
         dc.onmessage = (evt) => {
           if (typeof evt.data !== 'string') return;
-          try {
-            const msg = JSON.parse(evt.data) as LobbyMessage;
-            this.onMessage(msg);
-          } catch {
-            // ignore malformed
-          }
+          const msg = unpackWire(evt.data);
+          if (msg) this.onMessage(msg);
         };
         dc.onclose = () => {
           if (this.fastDc === dc) this.fastDc = null;
@@ -169,12 +258,8 @@ export class LobbyClient {
 
       ws.addEventListener('message', (evt) => {
         if (typeof evt.data !== 'string') return;
-        let msg: LobbyMessage;
-        try {
-          msg = JSON.parse(evt.data) as LobbyMessage;
-        } catch {
-          return;
-        }
+        const msg = unpackWire(evt.data);
+        if (!msg) return;
         if (msg.type === 'rtc-offer' || msg.type === 'rtc-answer' || msg.type === 'rtc-ice') {
           void this.handleRtcSignal(msg);
           return;
@@ -222,7 +307,7 @@ export class LobbyClient {
 
   private sendWs(msg: LobbyMessage): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
+      this.ws.send(packWire(msg));
     }
   }
 
@@ -232,7 +317,7 @@ export class LobbyClient {
       try {
         // Avoid backing up DataChannel buffer if congested
         if (this.fastDc.bufferedAmount < 4096) {
-          this.fastDc.send(JSON.stringify(msg));
+          this.fastDc.send(packWire(msg));
           return;
         }
       } catch {

@@ -111,6 +111,18 @@ export class AudioEngine {
   private timer: number | null = null;
   private readonly rawClips = new Map<string, Promise<ArrayBuffer | null>>();
   private readonly decodedClips = new Map<string, AudioBuffer>();
+  private readonly decodingClips = new Map<string, Promise<AudioBuffer | null>>();
+  private static readonly CLIP_FILES: Record<string, string> = {
+    brainwash: 'audio/brainwash.mp3',
+    'get-out': 'audio/get-out.mp3',
+    kudos: 'audio/kudos.mp3',
+    adipoli: 'audio/adipoli.mp3',
+    'thirich-verum': 'audio/thirich-verum.mp3',
+    theorem: 'audio/theorem.wav',
+    'betsy-short-circuit': 'audio/betsy-short-circuit.mp3',
+    'boss-bgm': 'audio/boss-bgm.mp3',
+    'fight-bgm': 'audio/fight-bgm.wav',
+  };
   private audioTrackSource: AudioBufferSourceNode | null = null;
   private audioTrackLoading: TrackName | null = null;
   private roomSend: GainNode | null = null;
@@ -119,23 +131,21 @@ export class AudioEngine {
   constructor(settings: GameSettings) {
     this.settings = settings;
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
-      for (const [key, file] of [
-        ['brainwash', 'audio/brainwash.mp3'],
-        ['get-out', 'audio/get-out.mp3'],
-        ['kudos', 'audio/kudos.mp3'],
-        ['adipoli', 'audio/adipoli.mp3'],
-        ['thirich-verum', 'audio/thirich-verum.mp3'],
-        ['theorem', 'audio/theorem.wav'],
-        ['betsy-short-circuit', 'audio/betsy-short-circuit.mp3'],
-        ['boss-bgm', 'audio/boss-bgm.mp3'],
-        ['fight-bgm', 'audio/fight-bgm.wav'],
-      ] as const) {
-        const p = fetch(`${import.meta.env.BASE_URL}${file}`)
-          .then((r) => (r.ok ? r.arrayBuffer() : null))
-          .catch(() => null);
-        this.rawClips.set(key, p);
-      }
+      // Eagerly fetch only fight-bgm so boot stays lightweight; prefetch others lazily.
+      this.fetchClip('fight-bgm');
     }
+  }
+
+  private fetchClip(key: string): Promise<ArrayBuffer | null> {
+    const existing = this.rawClips.get(key);
+    if (existing) return existing;
+    const file = AudioEngine.CLIP_FILES[key];
+    if (!file || typeof fetch !== 'function') return Promise.resolve(null);
+    const p = fetch(`${import.meta.env.BASE_URL}${file}`)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null);
+    this.rawClips.set(key, p);
+    return p;
   }
 
   get unlocked(): boolean {
@@ -221,26 +231,35 @@ export class AudioEngine {
   private async getClip(key: string): Promise<AudioBuffer | null> {
     const existing = this.decodedClips.get(key);
     if (existing) return existing;
+    const inFlight = this.decodingClips.get(key);
+    if (inFlight) return inFlight;
     const ctx = this.ctx;
-    const rawPromise = this.rawClips.get(key);
-    if (!ctx || !rawPromise) return null;
-    try {
-      const raw = await rawPromise;
-      if (!raw) return null;
-      const buf = await ctx.decodeAudioData(raw.slice(0));
-      this.decodedClips.set(key, buf);
-      return buf;
-    } catch {
-      return null;
-    }
+    if (!ctx) return null;
+    const p = (async () => {
+      try {
+        const raw = await this.fetchClip(key);
+        if (!raw) return null;
+        const buf = await ctx.decodeAudioData(raw.slice(0));
+        this.decodedClips.set(key, buf);
+        return buf;
+      } catch {
+        return null;
+      } finally {
+        this.decodingClips.delete(key);
+      }
+    })();
+    this.decodingClips.set(key, p);
+    return p;
   }
 
   private async decodeAllClips(): Promise<void> {
-    await Promise.all(
-      ['brainwash', 'get-out', 'kudos', 'adipoli', 'thirich-verum', 'theorem', 'boss-bgm', 'fight-bgm'].map((k) =>
-        this.getClip(k),
-      ),
-    );
+    await this.getClip('fight-bgm');
+    const rest = ['kudos', 'get-out', 'betsy-short-circuit', 'theorem', 'brainwash', 'adipoli', 'thirich-verum', 'boss-bgm'];
+    for (const k of rest) {
+      await new Promise((r) => setTimeout(r, 450));
+      if (!this.ctx) break;
+      await this.getClip(k);
+    }
   }
 
   private stopAudioTrack(): void {
@@ -478,9 +497,12 @@ export class AudioEngine {
         this.tone(t + 0.05, 110, 0.9, 'sine', 0.3, { slideTo: 40 });
         break;
       case 'bell':
-        this.tone(t, 1046, 0.7, 'sine', 0.24, { slideTo: 1040 });
-        this.tone(t + 0.02, 1568, 0.6, 'sine', 0.16, { slideTo: 1560 });
-        this.tone(t, 523, 0.8, 'triangle', 0.12);
+        this.tone(t, 1046, 1.7, 'sine', 0.22, { slideTo: 1038 });
+        this.tone(t + 0.02, 1568, 1.5, 'sine', 0.13, { slideTo: 1556 });
+        this.tone(t, 523, 2.1, 'triangle', 0.11, { slideTo: 518 });
+        this.tone(t + 0.05, 2093, 1.2, 'sine', 0.05, { slideTo: 2084 });
+        this.tone(t + 0.1, 3140, 0.9, 'sine', 0.03);
+        this.noise(t, 0.05, 4200, 0.12, 1.3);
         break;
       case 'ui':
         this.tone(t, 720, 0.07, 'square', 0.1, { slideTo: 960 });
@@ -852,7 +874,7 @@ export class AudioEngine {
     const clipKey = this.clipKeyFor(text);
 
     if (clipKey) {
-      this.playVoiceClip(clipKey, 1, 1.15, 0, 0);
+      this.playVoiceClip(clipKey, 1, 1.55, 0, 0);
       return;
     }
 

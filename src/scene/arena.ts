@@ -23,11 +23,17 @@ export interface Arena {
   update(dt: number): void;
   setBossMode(on: boolean): void;
   setCinematicEnv(env: CinematicEnv | null): void;
+  /** Nudges the crowd: positive erupts, negative hushes. */
+  cheer(amount?: number): void;
 }
 
 export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Arena {
   const group = new THREE.Group();
   scene.add(group);
+
+  // Authored props live outside `group` so the arena GLB swap does not remove them.
+  const details = new THREE.Group();
+  scene.add(details);
 
   // Soft image-based lighting so PBR materials get highlights.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -264,8 +270,8 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     const desk = new THREE.Group();
     const top = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.72), mat({ color: 0xe8dcc2, roughness: 0.7 }));
     top.position.y = 0.74;
-    top.castShadow = true;
-    top.receiveShadow = true;
+    top.castShadow = false;
+    top.receiveShadow = false;
     desk.add(top);
     for (const [x, z] of [
       [-0.66, -0.28],
@@ -275,16 +281,16 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     ]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.06), plastic);
       leg.position.set(x, 0.37, z);
-      leg.castShadow = true;
+      leg.castShadow = false;
       desk.add(leg);
     }
     const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.07, 0.5), plastic);
     chairSeat.position.set(0, 0.48, 0.72);
-    chairSeat.castShadow = true;
+    chairSeat.castShadow = false;
     desk.add(chairSeat);
     const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.46, 0.07), plastic);
     chairBack.position.set(0, 0.74, 0.95);
-    chairBack.castShadow = true;
+    chairBack.castShadow = false;
     desk.add(chairBack);
     for (const [x, z] of [
       [-0.2, 0.56],
@@ -328,6 +334,84 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   addBox(group, 0.14, 0.9, 0.9, darkWood, -9.3, 0.46, -3.4, true);
   addBox(group, 1.1, 0.12, 0.7, mat({ color: 0x2a2522 }), -9.6, 1.02, -3.7);
   addBox(group, 0.34, 0.16, 0.5, mat({ color: 0xe3d5b6 }), -10.6, 1.05, -3.3);
+
+  // ------------------------------------------------------------ board props & classroom air
+  const chalkTray = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.06, 0.16), darkWood);
+  chalkTray.position.set(-1.2, 2.44, -7.35);
+  chalkTray.castShadow = true;
+  chalkTray.receiveShadow = true;
+  details.add(chalkTray);
+
+  const chalkColors = [0xf8f4e8, 0xf2c4d0, 0xf7e7a0, 0xf8f4e8];
+  const chalkSpots: Array<[number, number]> = [
+    [-3.5, -0.03],
+    [-3.1, 0.04],
+    [0.9, -0.06],
+    [1.35, 0.02],
+  ];
+  chalkSpots.forEach(([x, tilt], i) => {
+    const stick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.018, 0.17 - (i % 2) * 0.03, 8),
+      mat({ color: chalkColors[i], roughness: 0.95 }),
+    );
+    stick.rotation.z = Math.PI / 2 + tilt;
+    stick.position.set(x, 2.49, -7.33);
+    stick.castShadow = true;
+    details.add(stick);
+  });
+
+  const duster = new THREE.Group();
+  const dusterBody = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.13), mat({ color: 0x7a4a2a, roughness: 0.7 }));
+  dusterBody.castShadow = true;
+  const dusterFelt = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.025, 0.12), mat({ color: 0x2c2a2a, roughness: 1 }));
+  dusterFelt.position.y = -0.035;
+  duster.add(dusterBody, dusterFelt);
+  duster.position.set(-0.3, 2.5, -7.32);
+  details.add(duster);
+
+  // Slow classroom dust catching the light.
+  const dustCount = 190;
+  const dustPositions = new Float32Array(dustCount * 3);
+  const dustSpeeds = new Float32Array(dustCount);
+  for (let i = 0; i < dustCount; i++) {
+    dustPositions[i * 3] = (Math.random() - 0.5) * 24;
+    dustPositions[i * 3 + 1] = 0.4 + Math.random() * 7.2;
+    dustPositions[i * 3 + 2] = -7 + Math.random() * 12;
+    dustSpeeds[i] = 0.05 + Math.random() * 0.13;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+  const dustPoints = new THREE.Points(
+    dustGeo,
+    new THREE.PointsMaterial({
+      color: 0xfff4d6,
+      size: 0.022,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+      sizeAttenuation: true,
+    }),
+  );
+  details.add(dustPoints);
+
+  // Stray homework sheets that stir on the mat.
+  const papers: Array<{ mesh: THREE.Mesh; baseY: number; baseRot: number; phase: number }> = [];
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xfbf6e8, roughness: 0.92, side: THREE.DoubleSide });
+  const paperSpots: Array<[number, number, number]> = [
+    [-4.6, 2.7, 0.4],
+    [4.5, -2.5, -0.7],
+    [3.8, 3.1, 1.2],
+    [-3.4, -3.2, -0.3],
+  ];
+  paperSpots.forEach(([x, z, rot], i) => {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.22), paperMat);
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.rotation.z = rot;
+    sheet.position.set(x, 0.118, z);
+    sheet.receiveShadow = true;
+    details.add(sheet);
+    papers.push({ mesh: sheet, baseY: 0.118, baseRot: rot, phase: i * 1.7 });
+  });
 
   // ------------------------------------------------------------ the ring
   const ring = new THREE.Group();
@@ -437,14 +521,63 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   cineLight.position.set(0, 4.2, 2.5);
   scene.add(cineLight);
 
+  // The exported crowd is one merged mesh, so the children are animated on the
+  // GPU: every seat gets its own cheer phase from its position, which reads as
+  // a bobbing, clapping crowd without splitting the baked geometry.
+  const crowdTime = { value: 0 };
+  const crowdEnergy = { value: 1 };
+  const cheerUp = (mesh: THREE.Mesh): void => {
+    const source = mesh.material as THREE.Material | THREE.Material[];
+    const prepare = (material: THREE.Material): THREE.Material => {
+      const cloned = material.clone();
+      cloned.onBeforeCompile = (shader) => {
+        shader.uniforms.uCrowdTime = crowdTime;
+        shader.uniforms.uCrowdEnergy = crowdEnergy;
+        shader.vertexShader = `uniform float uCrowdTime;\nuniform float uCrowdEnergy;\n${shader.vertexShader}`.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float cheer = sin(uCrowdTime * 4.3 + position.x * 0.62 + position.z * 0.88) * 0.5 + 0.5;
+          float hop = cheer * cheer * cheer;
+          transformed.y += (hop * 0.065 + sin(uCrowdTime * 2.3 + position.x * 0.31) * 0.013) * uCrowdEnergy;
+          transformed.x += sin(uCrowdTime * 2.0 + position.z * 0.75) * 0.013 * uCrowdEnergy;
+          transformed.z += cos(uCrowdTime * 1.8 + position.x * 0.44) * 0.011 * uCrowdEnergy;`,
+        );
+      };
+      cloned.customProgramCacheKey = () => 'crowd-cheer';
+      cloned.needsUpdate = true;
+      return cloned;
+    };
+    mesh.material = Array.isArray(source) ? source.map(prepare) : prepare(source);
+  };
+
+  const shakeables: Array<{ obj: THREE.Object3D; baseY: number; baseRotZ: number }> = [];
+  let wasShaking = false;
+  let dustTick = 0;
+
   const gltfLoader = new GLTFLoader();
   gltfLoader.load(
     `${import.meta.env.BASE_URL}models/sanskara-arena.glb`,
     (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((obj) => {
+        const n = obj.name.toLowerCase();
+        const isShakeable =
+          n.includes('desk') || n.includes('table') || n.includes('chair') || n.includes('bench');
+        if (isShakeable) {
+          shakeables.push({ obj, baseY: obj.position.y, baseRotZ: obj.rotation.z });
+        }
         if ((obj as THREE.Mesh).isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
+          const inCrowd =
+            n.includes('crowd') || (obj.parent?.name.toLowerCase().includes('crowd') ?? false);
+          // Only ring posts cast static shadows onto the mat; fighters cast real-time shadows.
+          obj.castShadow = n.includes('post') || n.includes('turnbuckle');
+          obj.receiveShadow =
+            n.includes('floor') || n.includes('mat') || n.includes('ring') || n.includes('stage');
+          if (inCrowd) cheerUp(obj as THREE.Mesh);
+        }
+        if (!isShakeable && !n.includes('crowd')) {
+          obj.matrixAutoUpdate = false;
+          obj.updateMatrix();
         }
       });
       group.clear();
@@ -459,30 +592,58 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   let bossMode = false;
   let cineEnv: CinematicEnv | null = null;
   let envTime = 0;
+  let crowdSurge = 0;
 
   return {
     group,
     update(dt: number) {
       envTime += dt;
       for (const fan of fans) fan.rotation.y += dt * 6;
-      const shakeAmt = (cineEnv as { deskShake?: number } | null)?.deskShake ?? cineEnv?.flicker ?? cineEnv?.darkness ?? 0;
-      group.traverse((obj) => {
-        const n = obj.name.toLowerCase();
-        if (n.includes('desk') || n.includes('table') || n.includes('chair') || n.includes('bench')) {
-          if (typeof obj.userData.baseY !== 'number') {
-            obj.userData.baseY = obj.position.y;
-            obj.userData.baseRotZ = obj.rotation.z;
-          }
-          if (shakeAmt > 0.01) {
-            const phase = envTime * 22 + obj.id * 1.7;
-            obj.position.y = (obj.userData.baseY as number) + Math.abs(Math.sin(phase)) * 0.14 * shakeAmt;
-            obj.rotation.z = (obj.userData.baseRotZ as number) + Math.sin(phase * 1.3) * 0.08 * shakeAmt;
-          } else {
-            obj.position.y = obj.userData.baseY as number;
-            obj.rotation.z = obj.userData.baseRotZ as number;
+      crowdTime.value = envTime;
+      crowdSurge *= Math.max(0, 1 - dt * 1.1);
+      const baseHype =
+        0.85 + (cineEnv?.deskShake ?? 0) * 0.3 + (cineEnv?.flicker ?? 0) * 0.18 + (bossMode ? 0.2 : 0);
+      const hype = Math.min(2.3, Math.max(0.15, baseHype + crowdSurge));
+      crowdEnergy.value += (hype - crowdEnergy.value) * Math.min(1, dt * 4);
+
+      if ((dustTick++ & 1) === 0) {
+        const dustDt = dt * 2;
+        const dustAttr = dustPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+        const dustArr = dustAttr.array as Float32Array;
+        for (let i = 0; i < dustCount; i++) {
+          const i3 = i * 3;
+          dustArr[i3] += Math.sin(envTime * 0.31 + i) * 0.0018;
+          dustArr[i3 + 1] -= dustSpeeds[i] * dustDt;
+          dustArr[i3 + 2] += Math.cos(envTime * 0.24 + i * 1.6) * 0.0014;
+          if (dustArr[i3 + 1] < 0.2) {
+            dustArr[i3 + 1] = 7.4;
+            dustArr[i3] = (Math.random() - 0.5) * 24;
+            dustArr[i3 + 2] = -7 + Math.random() * 12;
           }
         }
-      });
+        dustAttr.needsUpdate = true;
+      }
+      for (const paper of papers) {
+        paper.mesh.rotation.z = paper.baseRot + Math.sin(envTime * 2.2 + paper.phase) * 0.035;
+        paper.mesh.position.y = paper.baseY + Math.abs(Math.sin(envTime * 1.7 + paper.phase)) * 0.004;
+      }
+      const shakeAmt = (cineEnv as { deskShake?: number } | null)?.deskShake ?? cineEnv?.flicker ?? cineEnv?.darkness ?? 0;
+      if (shakeAmt > 0.01) {
+        wasShaking = true;
+        for (let i = 0; i < shakeables.length; i++) {
+          const s = shakeables[i];
+          const phase = envTime * 22 + s.obj.id * 1.7;
+          s.obj.position.y = s.baseY + Math.abs(Math.sin(phase)) * 0.14 * shakeAmt;
+          s.obj.rotation.z = s.baseRotZ + Math.sin(phase * 1.3) * 0.08 * shakeAmt;
+        }
+      } else if (wasShaking) {
+        wasShaking = false;
+        for (let i = 0; i < shakeables.length; i++) {
+          const s = shakeables[i];
+          s.obj.position.y = s.baseY;
+          s.obj.rotation.z = s.baseRotZ;
+        }
+      }
       const dark = cineEnv?.darkness ?? 0;
       const flicker = cineEnv?.flicker ?? 0;
       const flickerMul = flicker > 0 ? (Math.sin(envTime * 53) * Math.cos(envTime * 37) > -0.15 ? 1.2 : 0.08) : 1;
@@ -528,6 +689,9 @@ export function createArena(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     },
     setCinematicEnv(env: CinematicEnv | null) {
       cineEnv = env;
+    },
+    cheer(amount = 1) {
+      crowdSurge = THREE.MathUtils.clamp(crowdSurge + amount, -0.8, 1.5);
     },
   };
 }

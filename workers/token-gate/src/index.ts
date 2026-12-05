@@ -194,11 +194,13 @@ export default {
       let token = '';
       let hashInput = '';
       let firstName = '';
+      let instagram = '';
       try {
-        const body = (await request.json()) as { token?: unknown; hash?: unknown; firstName?: unknown };
+        const body = (await request.json()) as { token?: unknown; hash?: unknown; firstName?: unknown; instagram?: unknown };
         if (typeof body.token === 'string') token = body.token.trim();
         if (typeof body.hash === 'string') hashInput = body.hash.trim();
         if (typeof body.firstName === 'string') firstName = body.firstName.trim().slice(0, 80);
+        if (typeof body.instagram === 'string') instagram = body.instagram.trim().replace(/^@+/, '').slice(0, 40);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
@@ -211,6 +213,7 @@ export default {
       const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
       if (record && record.status !== 'master') {
         record.name = firstName;
+        if (instagram) record.instagram = instagram;
         if (token && !record.token) record.token = token;
         await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       }

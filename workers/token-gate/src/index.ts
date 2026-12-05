@@ -1,5 +1,6 @@
 interface Env {
-  SANSKARA_TOKENS_KV: KVNamespace;
+  SANSKARA_TOKENS_DB: D1Database;
+  SANSKARA_TOKENS_KV?: KVNamespace;
 }
 
 interface TokenProgress {
@@ -26,21 +27,41 @@ interface TokenRecord {
   progress?: TokenProgress;
 }
 
-const CONFIG_GATE_KEY = '__config:token_gate_enabled';
+interface TokenRow {
+  hash: string;
+  status: string;
+  token: string | null;
+  used_at: string | null;
+  name: string | null;
+  instagram: string | null;
+  ip: string | null;
+  city: string | null;
+  country: string | null;
+  lat: string | null;
+  lon: string | null;
+  last_seen: string | null;
+  points: number | null;
+  progress: string | null;
+}
+
+const CONFIG_GATE_KEY = 'token_gate_enabled';
+const LEGACY_CONFIG_GATE_KEY = '__config:token_gate_enabled';
 
 const ALLOWED_ORIGINS = new Set([
   'https://jobkurian.github.io',
   'https://s0u1ls.github.io',
   'http://127.0.0.1:5173',
   'http://localhost:5173',
+  'http://127.0.0.1:4173',
+  'http://localhost:4173',
 ]);
 
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('Origin') ?? '';
-  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : 'https://s0u1ls.github.io';
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : 'https://jobkurian.github.io';
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Token',
     'Vary': 'Origin',
   };
@@ -69,7 +90,7 @@ function generateToken(length = 20): string {
   return Array.from(bytes, (b) => chars[b % chars.length]).join('');
 }
 
-function parseRecord(raw: string | null): TokenRecord | null {
+function parseLegacyRecord(raw: string | null): TokenRecord | null {
   if (!raw) return null;
   if (raw === 'master') return { status: 'master' };
   if (raw === 'unused') return { status: 'unused' };
@@ -99,11 +120,96 @@ function parseRecord(raw: string | null): TokenRecord | null {
   return null;
 }
 
+function parseProgress(raw: string | null): TokenProgress | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as TokenProgress) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rowToRecord(row: TokenRow): TokenRecord {
+  const status = row.status === 'master' || row.status === 'unused' || row.status === 'used' ? row.status : 'used';
+  return {
+    status,
+    token: row.token ?? undefined,
+    usedAt: row.used_at ?? undefined,
+    name: row.name ?? undefined,
+    instagram: row.instagram ?? undefined,
+    ip: row.ip ?? undefined,
+    city: row.city ?? undefined,
+    country: row.country ?? undefined,
+    lat: row.lat ?? undefined,
+    lon: row.lon ?? undefined,
+    lastSeen: row.last_seen ?? undefined,
+    points: row.points ?? 0,
+    progress: parseProgress(row.progress),
+  };
+}
+
+async function getTokenByHash(env: Env, hash: string): Promise<TokenRecord | null> {
+  const row = await env.SANSKARA_TOKENS_DB.prepare('SELECT * FROM tokens WHERE hash = ?')
+    .bind(hash)
+    .first<TokenRow>();
+  if (row) return rowToRecord(row);
+
+  // Read-only fallback migration from legacy KV if not yet in D1
+  if (env.SANSKARA_TOKENS_KV) {
+    const legacy = parseLegacyRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+    if (legacy) {
+      await env.SANSKARA_TOKENS_DB.prepare(
+        `INSERT OR IGNORE INTO tokens
+          (hash, status, token, used_at, name, instagram, ip, city, country, lat, lon, last_seen, points, progress)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
+          hash,
+          legacy.status,
+          legacy.token ?? null,
+          legacy.usedAt ?? null,
+          legacy.name ?? null,
+          legacy.instagram ?? null,
+          legacy.ip ?? null,
+          legacy.city ?? null,
+          legacy.country ?? null,
+          legacy.lat ?? null,
+          legacy.lon ?? null,
+          legacy.lastSeen ?? null,
+          legacy.points ?? 0,
+          legacy.progress ? JSON.stringify(legacy.progress) : null,
+        )
+        .run();
+      return legacy;
+    }
+  }
+  return null;
+}
+
+async function isGateEnabled(env: Env): Promise<boolean> {
+  const row = await env.SANSKARA_TOKENS_DB.prepare('SELECT value FROM config WHERE key = ?')
+    .bind(CONFIG_GATE_KEY)
+    .first<{ value: string }>();
+  if (row) return row.value !== 'false';
+
+  if (env.SANSKARA_TOKENS_KV) {
+    const legacyVal = await env.SANSKARA_TOKENS_KV.get(LEGACY_CONFIG_GATE_KEY);
+    if (legacyVal !== null) {
+      await env.SANSKARA_TOKENS_DB.prepare('INSERT OR IGNORE INTO config (key, value) VALUES (?, ?)')
+        .bind(CONFIG_GATE_KEY, legacyVal)
+        .run();
+      return legacyVal !== 'false';
+    }
+  }
+  return true;
+}
+
 async function isAdmin(request: Request, env: Env): Promise<boolean> {
   const adminToken = (request.headers.get('X-Admin-Token') ?? '').trim();
   if (!adminToken) return false;
   const hash = await sha256Hex(adminToken);
-  const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+  const record = await getTokenByHash(env, hash);
   return record?.status === 'master';
 }
 
@@ -116,29 +222,25 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'GET' && url.pathname === '/status') {
-      const raw = await env.SANSKARA_TOKENS_KV.get(CONFIG_GATE_KEY);
-      const enabled = raw !== 'false';
+      const enabled = await isGateEnabled(env);
       return json({ ok: true, enabled }, 200, request);
     }
 
     if (request.method === 'GET' && url.pathname === '/leaderboard') {
-      const listed = await env.SANSKARA_TOKENS_KV.list({ limit: 1000 });
-      const entries: Array<{ name: string; instagram?: string; points: number }> = [];
-      for (const k of listed.keys) {
-        if (k.name.startsWith('__config:')) continue;
-        const rec = parseRecord(await env.SANSKARA_TOKENS_KV.get(k.name));
-        if (!rec || rec.status === 'master') continue;
-        const pts = rec.points ?? 0;
-        if (rec.status === 'used' || pts > 0) {
-          entries.push({
-            name: rec.name || 'Anonymous',
-            instagram: rec.instagram,
-            points: pts,
-          });
-        }
-      }
-      entries.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-      return json({ ok: true, entries: entries.slice(0, 50) }, 200, request);
+      const { results } = await env.SANSKARA_TOKENS_DB.prepare(
+        `SELECT name, instagram, points
+         FROM tokens
+         WHERE status != 'master' AND (status = 'used' OR points > 0)
+         ORDER BY points DESC, LOWER(COALESCE(name, 'Anonymous')) ASC
+         LIMIT 50`,
+      ).all<{ name: string | null; instagram: string | null; points: number | null }>();
+
+      const entries = (results ?? []).map((r) => ({
+        name: r.name || 'Anonymous',
+        ...(r.instagram ? { instagram: r.instagram } : {}),
+        points: r.points ?? 0,
+      }));
+      return json({ ok: true, entries }, 200, request);
     }
 
     if (request.method !== 'POST') {
@@ -161,7 +263,7 @@ export default {
       }
 
       const hash = await sha256Hex(token);
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
 
       if (record?.status === 'master') {
         return json({ ok: true, type: 'master', hash }, 200, request);
@@ -169,17 +271,35 @@ export default {
 
       if (record?.status === 'unused') {
         const cf = (request as Request & { cf?: Record<string, unknown> }).cf ?? {};
-        const updated: TokenRecord = {
-          status: 'used',
-          token: record.token ?? token,
-          usedAt: new Date().toISOString(),
-          ip: request.headers.get('CF-Connecting-IP') ?? undefined,
-          city: typeof cf.city === 'string' ? cf.city : undefined,
-          country: typeof cf.country === 'string' ? cf.country : undefined,
-          lat: typeof cf.latitude === 'string' || typeof cf.latitude === 'number' ? String(cf.latitude) : undefined,
-          lon: typeof cf.longitude === 'string' || typeof cf.longitude === 'number' ? String(cf.longitude) : undefined,
-        };
-        await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(updated));
+        const lat = typeof cf.latitude === 'string' || typeof cf.latitude === 'number' ? String(cf.latitude) : null;
+        const lon = typeof cf.longitude === 'string' || typeof cf.longitude === 'number' ? String(cf.longitude) : null;
+        const res = await env.SANSKARA_TOKENS_DB.prepare(
+          `UPDATE tokens
+           SET status = 'used',
+               token = COALESCE(token, ?),
+               used_at = ?,
+               ip = ?,
+               city = ?,
+               country = ?,
+               lat = ?,
+               lon = ?
+           WHERE hash = ? AND status = 'unused'`,
+        )
+          .bind(
+            token,
+            new Date().toISOString(),
+            request.headers.get('CF-Connecting-IP') ?? null,
+            typeof cf.city === 'string' ? cf.city : null,
+            typeof cf.country === 'string' ? cf.country : null,
+            lat,
+            lon,
+            hash,
+          )
+          .run();
+
+        if ((res.meta?.changes ?? 0) === 0) {
+          return json({ ok: false, error: 'This one-time token has already been used.' }, 403, request);
+        }
         return json({ ok: true, type: 'one-time', hash }, 200, request);
       }
 
@@ -210,12 +330,17 @@ export default {
       }
 
       const hash = hashInput || (await sha256Hex(token));
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
       if (record && record.status !== 'master') {
-        record.name = firstName;
-        if (instagram) record.instagram = instagram;
-        if (token && !record.token) record.token = token;
-        await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+        await env.SANSKARA_TOKENS_DB.prepare(
+          `UPDATE tokens
+           SET name = ?,
+               instagram = CASE WHEN ? != '' THEN ? ELSE instagram END,
+               token = COALESCE(token, NULLIF(?, ''))
+           WHERE hash = ? AND status != 'master'`,
+        )
+          .bind(firstName, instagram, instagram, token, hash)
+          .run();
       }
       return json({ ok: true }, 200, request);
     }
@@ -233,15 +358,24 @@ export default {
       if (!hash) {
         return json({ ok: false, error: 'Missing token hash' }, 403, request);
       }
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
       if (!record) {
         return json({ ok: false, error: 'This token has been revoked.' }, 403, request);
       }
-      if (name && record.status !== 'master' && !record.name) {
-        record.name = name;
+
+      const needsName = Boolean(name && record.status !== 'master' && !record.name);
+      const lastSeenMs = record.lastSeen ? Date.parse(record.lastSeen) : 0;
+      const stale = !lastSeenMs || Date.now() - lastSeenMs > 25_000;
+      if (needsName || stale) {
+        await env.SANSKARA_TOKENS_DB.prepare(
+          `UPDATE tokens
+           SET last_seen = ?,
+               name = CASE WHEN ? != '' AND status != 'master' AND (name IS NULL OR name = '') THEN ? ELSE name END
+           WHERE hash = ?`,
+        )
+          .bind(new Date().toISOString(), name, name, hash)
+          .run();
       }
-      record.lastSeen = new Date().toISOString();
-      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
       return json({ ok: true }, 200, request);
     }
 
@@ -256,13 +390,17 @@ export default {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
       if (!hash) return json({ ok: false }, 400, request);
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
       if (!record) return json({ ok: false }, 404, request);
-      if (name && record.status !== 'master' && !record.name) {
-        record.name = name;
-      }
-      record.lastSeen = new Date().toISOString();
-      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+
+      await env.SANSKARA_TOKENS_DB.prepare(
+        `UPDATE tokens
+         SET last_seen = ?,
+             name = CASE WHEN ? != '' AND status != 'master' AND (name IS NULL OR name = '') THEN ? ELSE name END
+         WHERE hash = ?`,
+      )
+        .bind(new Date().toISOString(), name, name, hash)
+        .run();
       return json({ ok: true }, 200, request);
     }
 
@@ -275,7 +413,7 @@ export default {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
       if (!hash) return json({ ok: false, error: 'Missing hash' }, 400, request);
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
       if (!record) return json({ ok: false, error: 'Account not found' }, 404, request);
       return json({ ok: true, name: record.name ?? null, progress: record.progress ?? null }, 200, request);
     }
@@ -293,16 +431,18 @@ export default {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
       if (!hash || !progress) return json({ ok: false, error: 'Missing hash or progress' }, 400, request);
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
       if (!record) return json({ ok: false, error: 'Account not found' }, 404, request);
-      record.progress = {
+      const nextProgress: TokenProgress = {
         playerId: typeof progress.playerId === 'string' ? progress.playerId : undefined,
         roundIndex: typeof progress.roundIndex === 'number' ? progress.roundIndex : 0,
         wins: typeof progress.wins === 'number' ? progress.wins : 0,
         completed: Boolean(progress.completed),
         updatedAt: new Date().toISOString(),
       };
-      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
+      await env.SANSKARA_TOKENS_DB.prepare('UPDATE tokens SET progress = ? WHERE hash = ?')
+        .bind(JSON.stringify(nextProgress), hash)
+        .run();
       return json({ ok: true }, 200, request);
     }
 
@@ -319,12 +459,15 @@ export default {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
       if (!hash || delta <= 0) return json({ ok: false, error: 'Invalid hash or delta' }, 400, request);
-      const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(hash));
+      const record = await getTokenByHash(env, hash);
       if (!record) return json({ ok: false, error: 'Account not found' }, 404, request);
       if (record.status === 'master') return json({ ok: true, points: 0, excluded: true }, 200, request);
-      record.points = (record.points ?? 0) + delta;
-      await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
-      return json({ ok: true, points: record.points }, 200, request);
+      const updated = await env.SANSKARA_TOKENS_DB.prepare(
+        'UPDATE tokens SET points = COALESCE(points, 0) + ? WHERE hash = ? RETURNING points',
+      )
+        .bind(delta, hash)
+        .first<{ points: number }>();
+      return json({ ok: true, points: updated?.points ?? (record.points ?? 0) + delta }, 200, request);
     }
 
     if (url.pathname === '/admin/config') {
@@ -336,7 +479,11 @@ export default {
         if (typeof body.enabled !== 'boolean') {
           return json({ ok: false, error: 'Missing enabled boolean' }, 400, request);
         }
-        await env.SANSKARA_TOKENS_KV.put(CONFIG_GATE_KEY, body.enabled ? 'true' : 'false');
+        await env.SANSKARA_TOKENS_DB.prepare(
+          'INSERT INTO config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        )
+          .bind(CONFIG_GATE_KEY, body.enabled ? 'true' : 'false')
+          .run();
         return json({ ok: true, enabled: body.enabled }, 200, request);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
@@ -347,34 +494,27 @@ export default {
       if (!(await isAdmin(request, env))) {
         return json({ ok: false, error: 'Unauthorized' }, 401, request);
       }
-      const gateRaw = await env.SANSKARA_TOKENS_KV.get(CONFIG_GATE_KEY);
-      const enabled = gateRaw !== 'false';
-      const listed = await env.SANSKARA_TOKENS_KV.list({ limit: 1000 });
-      const items = (
-        await Promise.all(
-          listed.keys
-            .filter((k) => !k.name.startsWith('__config:'))
-            .map(async (k) => {
-              const rec = parseRecord(await env.SANSKARA_TOKENS_KV.get(k.name));
-              return {
-                hash: k.name,
-                status: rec?.status ?? 'unknown',
-                token: rec?.token,
-                usedAt: rec?.usedAt,
-                name: rec?.name,
-                instagram: rec?.instagram,
-                ip: rec?.ip,
-                city: rec?.city,
-                country: rec?.country,
-                lat: rec?.lat,
-                lon: rec?.lon,
-                lastSeen: rec?.lastSeen,
-                points: rec?.points ?? 0,
-                progress: rec?.progress,
-              };
-            }),
-        )
-      );
+      const enabled = await isGateEnabled(env);
+      const { results } = await env.SANSKARA_TOKENS_DB.prepare('SELECT * FROM tokens').all<TokenRow>();
+      const items = (results ?? []).map((row) => {
+        const rec = rowToRecord(row);
+        return {
+          hash: row.hash,
+          status: rec.status,
+          token: rec.token,
+          usedAt: rec.usedAt,
+          name: rec.name,
+          instagram: rec.instagram,
+          ip: rec.ip,
+          city: rec.city,
+          country: rec.country,
+          lat: rec.lat,
+          lon: rec.lon,
+          lastSeen: rec.lastSeen,
+          points: rec.points ?? 0,
+          progress: rec.progress,
+        };
+      });
       return json({ ok: true, enabled, items }, 200, request);
     }
 
@@ -393,12 +533,18 @@ export default {
       }
 
       const tokens: string[] = [];
+      const stmt = env.SANSKARA_TOKENS_DB.prepare(
+        'INSERT INTO tokens (hash, status, token, points) VALUES (?, ?, ?, 0)',
+      );
+      const batch: D1PreparedStatement[] = [];
       for (let i = 0; i < count; i++) {
         const token = generateToken(20);
         const hash = await sha256Hex(token);
-        const record: TokenRecord = { status: 'unused', token };
-        await env.SANSKARA_TOKENS_KV.put(hash, JSON.stringify(record));
         tokens.push(token);
+        batch.push(stmt.bind(hash, 'unused', token));
+      }
+      if (batch.length > 0) {
+        await env.SANSKARA_TOKENS_DB.batch(batch);
       }
       return json({ ok: true, tokens }, 200, request);
     }
@@ -413,12 +559,13 @@ export default {
           return json({ ok: false, error: 'Missing hash' }, 400, request);
         }
         const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
-        const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(body.hash));
+        const record = await getTokenByHash(env, body.hash);
         if (!record) {
           return json({ ok: false, error: 'Token not found' }, 404, request);
         }
-        record.name = name || undefined;
-        await env.SANSKARA_TOKENS_KV.put(body.hash, JSON.stringify(record));
+        await env.SANSKARA_TOKENS_DB.prepare('UPDATE tokens SET name = ? WHERE hash = ?')
+          .bind(name || null, body.hash)
+          .run();
         return json({ ok: true }, 200, request);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
@@ -437,12 +584,16 @@ export default {
         if (typeof body.delta !== 'number' || !Number.isFinite(body.delta)) {
           return json({ ok: false, error: 'Invalid delta' }, 400, request);
         }
-        const record = parseRecord(await env.SANSKARA_TOKENS_KV.get(body.hash));
+        const record = await getTokenByHash(env, body.hash);
         if (!record) return json({ ok: false, error: 'Token not found' }, 404, request);
         if (record.status === 'master') return json({ ok: false, error: 'Master token is excluded' }, 400, request);
-        record.points = Math.max(0, (record.points ?? 0) + Math.floor(body.delta));
-        await env.SANSKARA_TOKENS_KV.put(body.hash, JSON.stringify(record));
-        return json({ ok: true, points: record.points }, 200, request);
+        const delta = Math.floor(body.delta);
+        const updated = await env.SANSKARA_TOKENS_DB.prepare(
+          'UPDATE tokens SET points = MAX(0, COALESCE(points, 0) + ?) WHERE hash = ? RETURNING points',
+        )
+          .bind(delta, body.hash)
+          .first<{ points: number }>();
+        return json({ ok: true, points: updated?.points ?? Math.max(0, (record.points ?? 0) + delta) }, 200, request);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);
       }
@@ -457,11 +608,11 @@ export default {
         if (typeof body.hash !== 'string' || !body.hash) {
           return json({ ok: false, error: 'Missing hash' }, 400, request);
         }
-        const current = parseRecord(await env.SANSKARA_TOKENS_KV.get(body.hash));
+        const current = await getTokenByHash(env, body.hash);
         if (current?.status === 'master') {
           return json({ ok: false, error: 'Cannot delete master token' }, 400, request);
         }
-        await env.SANSKARA_TOKENS_KV.delete(body.hash);
+        await env.SANSKARA_TOKENS_DB.prepare('DELETE FROM tokens WHERE hash = ?').bind(body.hash).run();
         return json({ ok: true }, 200, request);
       } catch {
         return json({ ok: false, error: 'Invalid request body' }, 400, request);

@@ -142,7 +142,7 @@ function startHeartbeat(hash: string): void {
     }).catch(() => {});
   };
   ping();
-  window.setInterval(ping, 30_000);
+  window.setInterval(ping, 45_000);
   document.addEventListener('visibilitychange', ping);
 }
 
@@ -374,7 +374,9 @@ export async function requireAccessToken(): Promise<DevLaunchMode | null> {
           return;
         }
 
-        errorEl.textContent = data.error ?? 'Invalid access token.';
+        errorEl.textContent =
+          data.error ??
+          (res.status >= 500 ? 'Verification server error. Please try again.' : 'Invalid access token.');
         input.select();
       } catch {
         errorEl.textContent = 'Unable to reach verification server. Please try again.';

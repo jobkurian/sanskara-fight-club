@@ -3,6 +3,13 @@
   "name": "sanskara-token-gate",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "SANSKARA_TOKENS_DB",
+      "database_name": "sanskara-tokens",
+      "database_id": "da69417c-342e-41b0-88fe-8469d7c689b9"
+    }
+  ],
   "kv_namespaces": [
     {
       "binding": "SANSKARA_TOKENS_KV",

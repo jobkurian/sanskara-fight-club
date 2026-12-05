@@ -102,8 +102,21 @@ class Game {
 
   private endingT = 0;
   private endingStage = 0;
+  private endingCues = new Set<string>();
+  private endingProps: THREE.Object3D[] = [];
+  private endingCrown: THREE.Object3D | null = null;
+  private endingCrownVel = new THREE.Vector3();
+  private endingCrownSpin = new THREE.Vector3();
+  /** One reusable light for the whole cutscene: adding lights per cue forces shader recompiles. */
+  private endingLight: THREE.PointLight | null = null;
+  private endingGlowHold = 0;
+  private teaserT = 0;
+  private teaserAudio = false;
+  private teaserWhoosh = false;
+  private teaserFinal = false;
 
   private time = 0;
+  private koSlow = 0;
   private stepTimer: [number, number] = [0.12, 0.12];
   private menuActors: MenuActor[] = [];
   private settingsReturn: 'title' | 'pause' = 'title';
@@ -348,6 +361,11 @@ class Game {
     this.endingStage = 0;
 
     this.arena.setBossMode(boss);
+    // Pre-create the cutscene light during the intro so the defeat does not recompile shaders.
+    if (boss && !this.endingLight) {
+      this.endingLight = new THREE.PointLight(0xffffff, 0, 9, 2);
+      this.scene.add(this.endingLight);
+    }
     this.ui.show(null);
     this.ui.hideCountdown();
     this.ui.prepareFight(match);
@@ -411,6 +429,7 @@ class Game {
   }
 
   private clearRigs(): void {
+    this.clearEndingProps();
     if (this.rigs) {
       for (const rig of this.rigs) disposeRig(rig);
       this.rigs = null;
@@ -429,7 +448,10 @@ class Game {
     this.input.captureKeys =
       this.state === 'fight' && !this.paused && !this.introActive && this.ui.currentScreen === null;
     this.timer.update();
-    const dt = Math.min(0.05, Math.max(0, this.timer.getDelta()));
+    const rawDt = Math.min(0.05, Math.max(0, this.timer.getDelta()));
+    // Brief slow-motion beat when the knockout lands.
+    const dt = rawDt * (this.koSlow > 0 ? 0.45 : 1);
+    if (this.koSlow > 0) this.koSlow = Math.max(0, this.koSlow - rawDt);
     this.time += dt;
     this.arena.update(dt);
     this.fx.update(dt);
@@ -472,8 +494,9 @@ class Game {
     }
 
     if (this.state === 'ending') {
-      this.updateEnding(dt);
+      // Pose first with the shared animator, then let the scripted cutscene override it.
       this.syncRigs(dt);
+      this.updateEnding(dt);
       return;
     }
 
@@ -584,6 +607,13 @@ class Game {
       this.ui.updateHUD(match);
       return;
     }
+    // Health is gone: hand over to the scripted defeat right away so he only falls once.
+    if (this.roundIndex >= 3 && this.state === 'fight' && match.fighters[1].hp <= 0) {
+      this.syncRigs(dt);
+      this.ui.updateHUD(match);
+      this.startBossEnding();
+      return;
+    }
     this.syncRigs(dt);
     this.ui.updateHUD(match);
 
@@ -666,6 +696,7 @@ class Game {
       pan: Math.max(-0.75, Math.min(0.75, f.x / 4)),
       level: running ? 0.85 : 0.55,
     });
+    this.fx.dustPuff(f.x, 0.1, 0.15, 0xd8cdb8, running ? 5 : 3);
   }
 
   private handleEvents(events: ReturnType<Match['drain']>): void {
@@ -682,9 +713,11 @@ class Game {
           this.audio.sfx(ev.blocked ? 'block' : heavy ? 'kick' : 'punch', { pan });
           this.audio.voiceGrunt(atkGender, heavy ? 'heavy' : 'attack', pan);
           if (!ev.blocked) this.audio.voiceGrunt(defGender, 'hit', pan);
-          const color = ev.blocked ? 0x9fd8ff : heavy ? 0xffcf3f : 0xfff3c0;
+          const spark = attacker.def.power.color;
+          const color = ev.blocked ? 0x9fd8ff : heavy ? spark : 0xfff3c0;
           this.fx.burst(ev.x, ev.y, 0.35, color, ev.blocked ? 8 : heavy ? 34 : 14, heavy ? 6.5 : 4);
-          if (!ev.blocked) this.fx.cross(ev.x, ev.y, 0.2, heavy ? 0xfff1b0 : 0xffffff);
+          if (!ev.blocked) this.fx.cross(ev.x, ev.y, 0.2, heavy ? spark : 0xffffff);
+          if (heavy) this.arena.cheer(0.25);
           this.fx.text(String(ev.damage), 'damage');
           this.camRig.addTrauma(ev.blocked ? 0.1 : heavy ? 0.6 : 0.28);
           if (heavy && !ev.blocked) {
@@ -710,6 +743,7 @@ class Game {
           this.camRig.addTrauma(0.75);
           this.fx.burst(victim.x, 0.3, 0.2, 0xffe49c, 24, 5.5);
           this.fx.text('KNOCKDOWN!', 'damage');
+          this.arena.cheer(0.5);
           break;
         }
         case 'dodge': {
@@ -726,9 +760,11 @@ class Game {
           this.audio.sfx('combo');
           if (ev.finisher) {
             this.fx.text('FINISHER!', 'damage');
+            this.arena.cheer(0.35);
           }
           break;
         case 'super-start': {
+          this.arena.cheer(-0.55);
           if (this.rigs) {
             this.cinematics.start(ev.by, match, this.rigs);
           }
@@ -746,6 +782,7 @@ class Game {
           this.audio.sfx('impact');
           this.camRig.addTrauma(0.9);
           this.fx.flash();
+          this.arena.cheer(0.9);
           break;
         }
         case 'stun':
@@ -757,6 +794,8 @@ class Game {
           this.fx.text(match.reason === 'time' ? 'TIME!' : 'K.O.', 'ko-text');
           this.camRig.addTrauma(1);
           this.fx.flash();
+          this.arena.cheer(1.4);
+          this.koSlow = 0.9;
           break;
         }
         case 'end':
@@ -825,99 +864,382 @@ class Game {
   }
 
   // -------------------------------------------------------------- ending
+  private clearEndingProps(): void {
+    for (const obj of this.endingProps) obj.removeFromParent();
+    this.endingProps = [];
+    this.endingCrown = null;
+    if (this.endingLight) {
+      this.endingLight.removeFromParent();
+      this.endingLight.dispose();
+      this.endingLight = null;
+    }
+    this.endingGlowHold = 0;
+  }
+
+  /** Pulses the single cutscene light instead of spawning a new PointLight per beat. */
+  private glow(x: number, y: number, z: number, color: number, intensity: number): void {
+    if (!this.endingLight) return;
+    this.endingLight.color.setHex(color);
+    this.endingLight.position.set(x, y, z);
+    this.endingLight.intensity = Math.max(this.endingLight.intensity, intensity);
+    this.endingGlowHold = 0.5;
+  }
+
+  /** The boss dies and the scripted defeat takes over in the same frame - one fall only. */
+  private startBossEnding(): void {
+    const match = this.match;
+    if (!match || this.state === 'ending') return;
+    match.winner = 0;
+    match.reason = 'ko';
+    match.phase = 'over';
+    void addAccountPoints(5);
+    this.carryHp = Math.min(
+      match.fighters[0].maxHp,
+      Math.round(match.fighters[0].hp + match.fighters[0].maxHp * 0.65),
+    );
+    this.beginEnding();
+  }
+
+  /** Fires a one-shot cutscene cue on the first frame its beat is reached. */
+  private cue(key: string, at: number, fn: () => void): void {
+    if (this.endingT < at || this.endingCues.has(key)) return;
+    this.endingCues.add(key);
+    fn();
+  }
+
   private beginEnding(): void {
     this.cinematics.abort();
+    this.clearEndingProps();
     this.state = 'ending';
     this.paused = false;
     this.endingT = 0;
     this.endingStage = 0;
+    this.endingCues.clear();
+    this.teaserT = 0;
+    this.teaserAudio = false;
+    this.teaserWhoosh = false;
+    this.teaserFinal = false;
     this.fx.clear();
+    this.endingGlowHold = 0;
+    if (!this.endingLight) {
+      this.endingLight = new THREE.PointLight(0xffffff, 0, 9, 2);
+      this.scene.add(this.endingLight);
+    }
+    this.endingLight.intensity = 0;
     this.ui.showHUD(false);
+    this.ui.setEndingCutscene(true);
     this.ui.show('ending');
-    this.ui.endingLine(1);
-    this.audio.music('ending');
-    this.audio.say('Arey betaaa! Ni adipoli ahnello!', 0.7, 0.92);
-    this.audio.sfx('impact');
-    this.fx.flash();
-    this.camRig.addTrauma(0.75);
+    this.ui.endingBeat(
+      'FINAL ROUND \u00b7 K.O.',
+      'THE KING IS DOWN',
+      'No crowd. No bell. Just a crown hitting the mat.',
+    );
+
+    // The music dies with him - everything from here is scripted.
+    this.audio.music('none');
+    this.audio.sfx('musiccut');
+    this.audio.sfx('ko', { level: 1.1 });
+    this.audio.stopCrowdCheer();
+    this.arena.cheer(-1.4);
+    this.arena.setCinematicEnv({ darkness: 0.32, tintColor: 0x6f7fa8 });
 
     const match = this.match;
     if (match) {
       const winner = match.fighters[0];
       const boss = match.fighters[1];
       winner.state = 'victory';
-      winner.x = -1.25;
+      winner.x = -1.35;
       winner.y = 0;
       winner.facing = 1;
       winner.t = 0;
-      // Swami drops to a dramatic staggered kneel instead of ragdolling flat
-      boss.state = 'stunned';
-      boss.hp = Math.max(1, boss.hp);
-      boss.x = 1.35;
+      // He does not get a graceful kneel: the KO lands and he folds on the mat.
+      boss.state = 'ko';
+      boss.hp = 0;
+      boss.x = 1.3;
       boss.y = 0;
       boss.vx = 0;
       boss.vy = 0;
       boss.facing = -1;
-      boss.stun = 3.2;
+      boss.stun = 0;
       boss.t = 0;
+
+      this.fx.speedLines(boss.x, 1.25, 0.3, 0xfff6e0, 16);
+      this.fx.ringBurst(boss.x, 1.2, 0.3, 0xfff3c0, 1.9);
+      this.fx.floorRing(boss.x, 0.05, 0xfff3c0, 1.5, 0.9);
+      this.fx.dustPuff(boss.x, 0.2, 0.25, 0xd8cdb8, 18);
+      this.glow(boss.x, 1.3, 0.3, 0xfff3c0, 10);
+      this.fx.flash();
+      this.camRig.addTrauma(0.9);
+      // Framed from inside the ropes so the ring does not block the shot.
+      // Broadside on the fallen body, shot from inside the ropes.
+      this.camRig.cutTo(new THREE.Vector3(2.4, 2.4, 5.6), new THREE.Vector3(1.5, 0.55, -0.3), 46);
     }
-    this.camRig.cinematic(new THREE.Vector3(0.15, 2.0, 5.8), new THREE.Vector3(0.05, 1.35, 0));
+  }
+
+  /** Knocks the royal crown off his head so it tumbles across the ring. */
+  private knockCrownOff(x: number): void {
+    const crown = this.rigs?.[1]?.props.crown;
+    this.audio.sfx('impact', { level: 0.5, pan: 0.35 });
+    this.audio.sfx('bell', { level: 0.28 });
+            this.fx.burst(x + 0.12, 1.5, 0.2, 0xffcf3f, 14, 3.6);
+        this.fx.shockwave(x + 0.12, 1.5, 0.2, 0xffd23f, 0.4, 0.5);
+        this.fx.speedLines(x + 0.12, 1.5, 0.25, 0xfff3c0, 12);
+        this.glow(x + 0.12, 1.5, 0.2, 0xffcf3f, 9);
+    if (!crown) return;
+
+    crown.updateWorldMatrix(true, false);
+    const worldScale = new THREE.Vector3();
+    const clone = crown.clone(true);
+    crown.getWorldScale(worldScale);
+    crown.visible = false;
+    clone.scale.copy(worldScale);
+    clone.position.set(x + 0.24, 1.5, 0.08);
+    clone.rotation.set(0.2, 0.4, 0.3);
+    this.scene.add(clone);
+    this.endingProps.push(clone);
+    this.endingCrown = clone;
+    this.endingCrownVel.set(0.55, 1.5, 0.1);
+    this.endingCrownSpin.set(1.5, 1.1, 2.7);
+  }
+
+  private tickFallingCrown(dt: number): void {
+    const crown = this.endingCrown;
+    if (!crown) return;
+    if (crown.position.y > 0.14) {
+      this.endingCrownVel.y -= 9.4 * dt;
+      crown.position.addScaledVector(this.endingCrownVel, dt);
+      crown.rotation.x += this.endingCrownSpin.x * dt;
+      crown.rotation.y += this.endingCrownSpin.y * dt;
+      crown.rotation.z += this.endingCrownSpin.z * dt;
+      if (crown.position.y <= 0.14) {
+        crown.position.y = 0.14;
+        crown.rotation.set(Math.PI * 0.5, crown.rotation.y, 0.3);
+        this.audio.sfx('impact', { level: 0.3, pan: 0.4 });
+        this.fx.dustPuff(crown.position.x, 0.16, 0.1, 0xd8cdb8, 8);
+      }
+    }
+  }
+
+  /** Beaten king dragging himself up onto one knee. */
+  private poseRisingBoss(rig: Rig, t: number): void {
+    const rise = THREE.MathUtils.clamp((t - 3.35) / 2.2, 0, 1);
+    const e = rise * rise * (3 - 2 * rise);
+    const sway = Math.sin(t * 2.6) * 0.035;
+    rig.body.rotation.x = THREE.MathUtils.lerp(-1.5, 0.06, e);
+    rig.body.rotation.z = THREE.MathUtils.lerp(0.12, 0.03, e);
+    rig.waist.rotation.y = THREE.MathUtils.lerp(0, -0.12, e);
+    rig.hips.position.y = THREE.MathUtils.lerp(0.3, 0.92, e);
+    rig.torso.rotation.x = THREE.MathUtils.lerp(0.12, 0.16 + sway, e);
+    rig.torso.rotation.z = THREE.MathUtils.lerp(0, -0.06, e);
+    rig.head.rotation.x = THREE.MathUtils.lerp(0.34, -0.06, e);
+    rig.head.rotation.z = THREE.MathUtils.lerp(0.24, 0.1, e);
+    rig.head.rotation.y = THREE.MathUtils.lerp(0, -0.24, e);
+    rig.legL.rotation.x = THREE.MathUtils.lerp(-0.2, -0.1, e);
+    rig.kneeL.rotation.x = THREE.MathUtils.lerp(0.3, 0.16, e);
+    rig.legR.rotation.x = THREE.MathUtils.lerp(0.15, 0.08, e);
+    rig.kneeR.rotation.x = THREE.MathUtils.lerp(0.3, 0.14, e);
+    rig.footL.rotation.x = THREE.MathUtils.lerp(0, 0, e);
+    rig.armL.rotation.x = THREE.MathUtils.lerp(0.55, 0.95, e);
+    rig.armL.rotation.z = THREE.MathUtils.lerp(-0.85, -0.3, e);
+    rig.elbowL.rotation.x = THREE.MathUtils.lerp(-0.3, -0.55, e);
+    const point = THREE.MathUtils.clamp((t - 4.5) / 0.45, 0, 1);
+    rig.armR.rotation.x = THREE.MathUtils.lerp(0.35, -1.35, point);
+    rig.armR.rotation.z = THREE.MathUtils.lerp(0.5, 0.18, point);
+    rig.elbowR.rotation.x = THREE.MathUtils.lerp(-0.4, -0.12, point);
+    rig.root.position.y = 0.1;
+  }
+
+  /** The last of him: hanging head, limp arms, about to go out. */
+  private poseBrokenBoss(rig: Rig, t: number): void {
+    const sag = THREE.MathUtils.clamp((t - 7.2) / 1.8, 0, 1);
+    rig.body.rotation.x = 0.06 + sag * 0.1;
+    rig.body.rotation.z = 0.03;
+    rig.waist.rotation.y = -0.12;
+    rig.hips.position.y = 0.92 - sag * 0.1;
+    rig.torso.rotation.x = 0.16 + sag * 0.24;
+    rig.torso.rotation.z = -0.06;
+    rig.head.rotation.x = -0.06 + sag * 0.42;
+    rig.head.rotation.z = 0.1 + sag * 0.07;
+    rig.head.rotation.y = -0.24 * (1 - sag);
+    rig.legL.rotation.x = -0.16 - sag * 0.1;
+    rig.kneeL.rotation.x = 0.2 + sag * 0.12;
+    rig.legR.rotation.x = 0.12;
+    rig.kneeR.rotation.x = 0.18;
+    rig.footL.rotation.x = 0;
+    rig.armR.rotation.x = -1.35 + sag * 1.75;
+    rig.armR.rotation.z = 0.18 + sag * 0.55;
+    rig.elbowR.rotation.x = -0.12 - sag * 0.2;
+    rig.armL.rotation.x = 0.95 - sag * 0.2;
+    rig.armL.rotation.z = -0.3;
+    rig.elbowL.rotation.x = -0.55;
+    rig.root.position.y = 0.1;
   }
 
   private updateEnding(dt: number): void {
-    const match = this.match as Match;
+    const match = this.match;
+    if (!match) return;
     this.endingT += dt;
     const boss = match.fighters[1];
-
-    if (this.endingStage === 0 && this.endingT < 2.9 && this.rigs) {
-      const swamiRig = this.rigs[1];
-      swamiRig.hips.position.y = 0.62;
-      swamiRig.torso.rotation.x = 0.28 + Math.sin(this.endingT * 18) * 0.04;
-      swamiRig.head.rotation.x = 0.16;
-      swamiRig.kneeL.rotation.x = 1.25;
-      swamiRig.kneeR.rotation.x = 1.05;
+    const bossRig = this.rigs?.[1] ?? null;
+    const bossX = boss.x;
+    if (this.endingLight) {
+      this.endingGlowHold = Math.max(0, this.endingGlowHold - dt);
+      const target = this.endingGlowHold > 0 ? this.endingLight.intensity : 0;
+      this.endingLight.intensity += (target - this.endingLight.intensity) * Math.min(1, dt * 9);
     }
 
-    if (this.endingStage === 0 && this.endingT > 2.9) {
-      this.endingStage = 1;
-      boss.state = 'idle';
-      boss.hp = Math.max(1, boss.hp);
-      boss.stun = 0;
-      boss.t = 0;
-      boss.x = 1.35;
-      this.ui.endingLine(2);
-      this.audio.say('Njn thirich verum!', 0.5, 0.86);
-      this.audio.sfx('brainwash');
-      this.fx.overlay('brainwash', 1700);
-      this.fx.burst(boss.x, 1.35, 0xa06bff, 26);
-      this.camRig.cinematic(new THREE.Vector3(0.95, 1.85, 4.9), new THREE.Vector3(1.2, 1.45, 0));
-      this.camRig.addTrauma(0.5);
-    }
-
-    if (this.endingStage === 1 && this.rigs) {
-      const swamiRig = this.rigs[1];
-      if (this.endingT < 5.0) {
-        // Swami rises & raises a defiant fist with violet energy
-        swamiRig.hips.position.y = 0.92;
-        swamiRig.armR.rotation.set(-2.25, 0, -0.35 + Math.sin(this.endingT * 10) * 0.08);
-        swamiRig.elbowR.rotation.set(-0.35, 0, 0);
-      } else {
-        // Swami leaps upward and vanishes in a violet flash
-        boss.y += dt * 7.5;
-        swamiRig.root.position.y = boss.y;
-        swamiRig.root.visible = boss.y < 5.5;
+    // ---- Beat 1: the fall - the KO lands, he folds, the crown leaves his head.
+    if (this.endingStage === 0) {
+      boss.t += dt;
+      this.tickFallingCrown(dt);
+      this.cue('crown', 1.4, () => this.knockCrownOff(bossX));
+      this.cue('beat-fallen', 2.0, () => {
+        this.ui.endingBeat(
+          'SANSKARA FIGHT CLUB',
+          'THE KING HAS FALLEN',
+          'Twenty years undefeated. Twenty seconds is all it took.',
+        );
+      });
+      this.cue('close', 2.4, () => {
+        this.camRig.moveCinematic(new THREE.Vector3(2.9, 1.5, 1.6), new THREE.Vector3(bossX + 0.67, 0.3, -1.15), 5, 34);
+        this.audio.sfx('heartbeat', { level: 0.85 });
+      });
+      this.cue('smoke', 2.7, () => {
+        this.fx.embers(bossX, 0.6, 0.2, 0xffb347, 4);
+        this.fx.dustPuff(bossX - 0.35, 0.28, 0.2, 0x4a4038, 10);
+      });
+      if (bossRig && boss.t > 0.6) {
+        bossRig.head.rotation.z = 0.22;
+        bossRig.torso.rotation.x = 0.06 + Math.sin(this.endingT * 3.1) * 0.02;
+      }
+      if (this.endingT > 3.1) {
+        this.endingStage = 1;
+        boss.state = 'idle';
+        this.ui.endingBeat('KING SWAMI', '"AREY BETAAA..."', 'He is not begging. He is grading your performance.');
+        this.audio.say('Arey betaaa, ni adipoli ahnello.', 0.7, 0.92);
+        this.audio.sfx('heartbeat', { level: 0.5 });
       }
     }
 
-    if (this.endingStage === 1 && this.endingT > 6.1) {
-      this.endingStage = 2;
-      if (this.rigs) {
-        this.fx.burst(boss.x, 1.6, 0xffcf3f, 24);
-        this.rigs[1].root.visible = false;
+    // ---- Beat 2: the vow - he drags himself onto one knee and promises a return.
+    if (this.endingStage === 1) {
+      if (bossRig) this.poseRisingBoss(bossRig, this.endingT);
+      this.tickFallingCrown(dt);
+      this.cue('kneel', 3.45, () => {
+        this.camRig.cutTo(new THREE.Vector3(2.5, 2.35, 6.2), new THREE.Vector3(bossX, 1.05, 0), 42);
+        this.fx.dustPuff(bossX - 0.2, 0.25, 0.2, 0xbfb3a0, 14);
+        this.fx.ringBurst(bossX, 0.4, 0.2, 0xfff3c0, 0.9);
+        this.audio.sfx('impact', { level: 0.35 });
+      });
+      this.cue('pointer', 4.7, () => {
+        this.audio.sfx('crackle', { level: 0.55 });
+        this.fx.burst(bossX + 0.42, 1.15, 0.3, 0xa06bff, 14, 2.6);
+        this.fx.speedLines(bossX + 0.2, 1.2, 0.25, 0xd8c4ff, 12);
+        this.glow(bossX + 0.3, 1.2, 0.3, 0xb98cff, 8);
+      });
+      this.cue('vow', 5.4, () => {
+        this.ui.endingBeat('KING SWAMI', '"NJN THIRICH VERUM."', '"I will come back."');
+        this.audio.say('Njn thirich verum!', 0.5, 0.86);
+        this.camRig.cutTo(new THREE.Vector3(2.2, 2.1, 5.2), new THREE.Vector3(bossX, 1.05, 0), 38);
+        this.camRig.addTrauma(0.28);
+      });
+      if (this.endingT > 7.2) {
+        this.endingStage = 2;
+        this.ui.endingBeat(
+          'THE TRUTH',
+          'THE KING WAS NEVER THE FINAL BOSS.',
+          'He was only the gatekeeper. You just opened the gate.',
+        );
+        this.arena.setCinematicEnv({ darkness: 0.7, flicker: 0.5 });
+        this.audio.sfx('powerdown', { level: 0.9 });
+        this.audio.sfx('bossdrone', { level: 0.9 });
+        this.fx.flash();
+        this.camRig.moveCinematic(new THREE.Vector3(1.2, 0.9, 4.2), new THREE.Vector3(-0.1, 4.2, -0.5), 3.6, 60);
       }
-      this.ui.showEndingFinal();
-      this.audio.sfx('crowd');
-      this.camRig.cinematic(new THREE.Vector3(-0.3, 2.7, 7.6), new THREE.Vector3(-0.9, 1.5, 0));
+    }
+
+    // ---- Beat 3: the reveal - he turns to ash, the crown stays, SANSKARA wakes.
+    if (this.endingStage === 2) {
+      if (bossRig) this.poseBrokenBoss(bossRig, this.endingT);
+      this.tickFallingCrown(dt);
+      this.cue('sigil', 7.9, () => {
+        this.fx.hypnoRings(0, 4.2, -0.5, 0xffcf3f, 3);
+        this.fx.text3D('SANSKARA', '#ffd23f', '#3a0000', 0, 4.35, -0.5, 5.0, 5.2);
+        this.fx.ringBurst(0, 4.2, -0.4, 0xffcf3f, 2.4);
+        this.fx.dome(0, 4.0, -0.4, 0xffcf3f, 1.8, 0.9);
+        this.fx.speedLines(0, 4.2, -0.4, 0xfff3c0, 18);
+        this.fx.floorRing(0, 0.05, 0xffcf3f, 2.0, 1.0);
+        this.fx.burst(0, 4.2, -0.4, 0xffd23f, 28, 7);
+        this.audio.sfx('shockboom', { level: 0.9 });
+        this.audio.sfx('bassdrop');
+        this.camRig.addTrauma(0.55);
+      });
+      this.cue('ash', 8.9, () => {
+        this.fx.burst(bossX, 1.1, 0.25, 0xffcf3f, 44, 6.5);
+        this.fx.burst(bossX, 0.95, 0.25, 0x9d7bff, 26, 4.5);
+        this.fx.ringBurst(bossX, 1.0, 0.25, 0xffd23f, 1.8);
+        this.fx.shockwave(bossX, 0.8, 0.25, 0xffcf3f, 1.1, 0.7);
+        this.fx.speedLines(bossX, 1.0, 0.25, 0xffe9b0, 16);
+        this.fx.dustPuff(bossX, 0.35, 0.2, 0x3a3430, 22);
+        this.audio.sfx('explosion', { level: 0.55 });
+        if (bossRig) bossRig.root.visible = false;
+      });
+      this.cue('awake', 9.4, () => {
+        this.ui.endingBeat('SANSKARA FIGHT CLUB', 'SANSKARA IS AWAKE.', 'The ring will remember what you did here.');
+        this.fx.hypnoRings(0, 4.2, -0.5, 0xffcf3f, 3);
+        this.fx.floorRing(0, 0.05, 0xffcf3f, 2.6, 1.3);
+        this.fx.ringBurst(0, 1.2, 0.2, 0xffd23f, 2.6);
+        this.fx.speedLines(0, 3.0, 0.3, 0xfff3c0, 18);
+        this.fx.dome(0, 1.0, 0.2, 0xffcf3f, 2.4, 0.9);
+        this.glow(0, 2.2, 0.2, 0xffcf3f, 18);
+        this.arena.cheer(0.6);
+        this.camRig.cutTo(new THREE.Vector3(0, 3.4, 7.4), new THREE.Vector3(0, 3.3, -1.4), 50);
+        this.camRig.addTrauma(0.5);
+      });
+      if (this.endingT > 11.9) {
+        this.endingStage = 3;
+        this.fx.clear();
+        this.arena.setCinematicEnv(null);
+        this.audio.sfx('whoosh', { level: 1.4 });
+        this.audio.sfx('impact', { level: 0.6 });
+        this.fx.flash();
+        this.ui.setEndingCutscene(false);
+        this.ui.showEndingTeaser();
+        this.teaserT = 0;
+      }
+    }
+
+    // ---- Beat 4: next-season teaser.
+    if (this.endingStage === 3) {
+      this.teaserT += dt;
+
+      // 1.75 s after "Whats next...?" fades in, the teaser cue hits.
+      if (!this.teaserAudio && this.teaserT >= 1.75) {
+        this.teaserAudio = true;
+        this.audio.playStinger('next-season', 1);
+        this.ui.teaserPulse();
+        this.camRig.addTrauma(0.35);
+      }
+
+      // 5.41 s into the cue: whoosh, flash, and the text is punched off screen.
+      if (!this.teaserWhoosh && this.teaserT >= 1.75 + 5.41) {
+        this.teaserWhoosh = true;
+        this.audio.sfx('whoosh', { level: 1.4 });
+        this.audio.sfx('impact', { level: 0.8 });
+        this.fx.flash();
+        this.camRig.addTrauma(0.6);
+        this.ui.hideEndingTeaser();
+      }
+
+      // Let the whoosh land, then reveal the studio card over the black.
+      if (!this.teaserFinal && this.teaserT >= 1.75 + 5.41 + 0.55) {
+        this.teaserFinal = true;
+        this.ui.showEndingFinal();
+        this.fx.flash();
+        this.audio.sfx('bassdrop', { level: 0.9 });
+        this.audio.sfx('kudosEcho', { level: 0.5 });
+        this.camRig.addTrauma(0.4);
+      }
     }
   }
 
@@ -1361,8 +1683,8 @@ class Game {
 
   // -------------------------------------------------------------- debug
   private setupDebug(): void {
-    let enabled = new URLSearchParams(window.location.search).has('debug');
-    this.ui.showDebug(enabled);
+    let enabled = false;
+    this.ui.showDebug(false);
 
     const enableDebug = () => {
       if (enabled) return;

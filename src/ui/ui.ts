@@ -85,8 +85,11 @@ export class UI {
   private readonly resultText = el('resultText');
   private readonly btnNext = el<HTMLButtonElement>('btnNext');
   private readonly btnRetry = el<HTMLButtonElement>('btnRetry');
-  private readonly endingLine1 = el('endingLine1');
-  private readonly endingLine2 = el('endingLine2');
+  private readonly endingCaption = el('endingCaption');
+  private readonly endingBeatKicker = el('endingBeatKicker');
+  private readonly endingBeatMain = el('endingBeatMain');
+  private readonly endingBeatSub = el('endingBeatSub');
+  private readonly endingTeaser = el('endingTeaser');
   private readonly endingFinal = el('endingFinal');
   private readonly studioLogo = el<HTMLImageElement>('studioLogo');
   private selected: FighterId = 'roy';
@@ -362,18 +365,63 @@ export class UI {
     this.show('result');
   }
 
-  endingLine(stage: 1 | 2): void {
-    this.screens.ending.classList.remove('fade-black');
-    this.endingLine1.classList.toggle('hidden', stage !== 1);
-    this.endingLine2.classList.toggle('hidden', stage !== 2);
+  /** Scripted boss-defeat captions drawn over the live 3D cutscene. */
+  endingBeat(kicker: string, main: string, sub: string): void {
+    this.endingBeatKicker.textContent = kicker;
+    this.endingBeatMain.textContent = main;
+    this.endingBeatSub.textContent = sub;
+    this.endingCaption.classList.remove('hidden');
+    this.endingCaption.classList.remove('beat-live');
+    void this.endingCaption.offsetWidth;
+    this.endingCaption.classList.add('beat-live');
+  }
+
+  hideEndingBeat(): void {
+    this.endingCaption.classList.add('hidden');
+  }
+
+  /** Toggles the cinematic presentation (transparent scene + letterbox bars). */
+  setEndingCutscene(on: boolean): void {
+    this.screens.ending.classList.toggle('cutscene', on);
+    if (on) {
+      this.screens.ending.classList.remove('fade-black');
+      this.endingTeaser.classList.add('hidden');
+      this.endingFinal.classList.add('hidden');
+    } else {
+      this.endingCaption.classList.add('hidden');
+    }
+  }
+
+  /** Black-out + "Whats next...?" next-season teaser. */
+  showEndingTeaser(): void {
+    this.screens.ending.classList.add('fade-black');
+    this.screens.ending.classList.remove('cutscene');
+    this.endingCaption.classList.add('hidden');
     this.endingFinal.classList.add('hidden');
+    this.endingTeaser.classList.remove('hidden');
+    this.endingTeaser.classList.remove('teaser-live', 'teaser-hit');
+    void this.endingTeaser.offsetWidth;
+    this.endingTeaser.classList.add('teaser-live');
+  }
+
+  /** Triggered the instant the teaser track drops: shockwaves + a text punch. */
+  teaserPulse(): void {
+    this.endingTeaser.classList.remove('teaser-hit');
+    void this.endingTeaser.offsetWidth;
+    this.endingTeaser.classList.add('teaser-hit');
+  }
+
+  hideEndingTeaser(): void {
+    this.endingTeaser.classList.add('hidden');
   }
 
   showEndingFinal(): void {
     this.screens.ending.classList.add('fade-black');
+    this.screens.ending.classList.remove('cutscene');
+    this.endingTeaser.classList.remove('teaser-hit');
     this.studioLogo.src = `${import.meta.env.BASE_URL}thengakola-logo.jpg`;
-    this.endingLine1.classList.add('hidden');
-    this.endingLine2.classList.add('hidden');
+    this.endingCaption.classList.add('hidden');
+    this.endingTeaser.classList.add('hidden');
     this.endingFinal.classList.remove('hidden');
   }
 

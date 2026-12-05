@@ -105,6 +105,34 @@ export function blackboardTexture(): THREE.CanvasTexture {
     ctx.moveTo(830, 296);
     ctx.lineTo(884, 290);
     ctx.stroke();
+
+    // ghost notes from an earlier class, half-erased
+    ctx.save();
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic 600 40px "Comic Sans MS", system-ui, sans-serif';
+    ctx.translate(84, 388);
+    ctx.rotate(0.02);
+    ctx.fillText('a\u00b2 + b\u00b2 = ?', 0, 0);
+    ctx.rotate(-0.05);
+    ctx.fillText('revise chapter 7', 6, 52);
+    ctx.restore();
+
+    // hurried note in the corner of the board
+    ctx.save();
+    ctx.translate(690, 408);
+    ctx.rotate(-0.06);
+    ctx.fillStyle = 'rgba(255, 246, 214, 0.9)';
+    ctx.font = 'italic 700 56px "Comic Sans MS", "Segoe Print", system-ui, sans-serif';
+    ctx.fillText('Purvam...?', 0, 0);
+    ctx.strokeStyle = 'rgba(255, 246, 214, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-4, 16);
+    ctx.bezierCurveTo(64, 24, 148, 10, 228, 18);
+    ctx.stroke();
+    ctx.restore();
+
     for (let i = 0; i < 90; i++) {
       ctx.fillStyle = `rgba(255,255,255,${0.02 + Math.random() * 0.06})`;
       ctx.fillRect(Math.random() * w, Math.random() * h, 3, 2);
@@ -333,13 +361,14 @@ export function ringMatTexture(): THREE.CanvasTexture {
     ctx.beginPath();
     ctx.arc(w / 2, h / 2, 330, 0, Math.PI * 2);
     ctx.stroke();
+    // Keep the lettering inside the painted circle instead of spilling over it.
     ctx.fillStyle = 'rgba(30, 24, 20, 0.65)';
     ctx.textAlign = 'center';
-    ctx.font = '900 118px "Arial Black", sans-serif';
-    ctx.fillText('SANSKARA', w / 2, 470);
-    ctx.font = '900 76px "Arial Black", sans-serif';
+    ctx.font = '900 92px "Arial Black", sans-serif';
+    ctx.fillText('SANSKARA', w / 2, 486);
+    ctx.font = '900 58px "Arial Black", sans-serif';
     ctx.fillStyle = 'rgba(200, 40, 30, 0.55)';
-    ctx.fillText('FIGHT CLUB', w / 2, 570);
+    ctx.fillText('FIGHT CLUB', w / 2, 562);
     ctx.strokeStyle = 'rgba(30,24,20,0.12)';
     ctx.lineWidth = 3;
     for (let i = 0; i < 24; i++) {

@@ -1057,15 +1057,15 @@ export class CinematicDirector {
       this.once(cin, 'bossStart', () => {
         arena.setCinematicEnv({ darkness: 0.85, tintColor: 0x7a3dff });
         audio.sfx('bossdrone');
-        fx.overlay('brainwash', 7600);
+        // No full-screen purple wash: the brainwash reads through the scene itself.
         fx.light(att.x, 1.8, 0.4, 0x9d7bff, 6, 1.4);
         camRig.cutTo(
-          new THREE.Vector3(att.x + dir * 1.6, 2.2, 6.2),
+          new THREE.Vector3(att.x + dir * 1.9, 2.35, 7.9),
           new THREE.Vector3((att.x + def.x) * 0.5, 1.45, 0),
           48,
         );
       });
-      camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.85, 1.9, 2.6), new THREE.Vector3(att.x, 1.68, 0), 5, 38);
+      camRig.moveCinematic(new THREE.Vector3(att.x + dir * 0.95, 1.95, 3.7), new THREE.Vector3(att.x, 1.62, 0), 5, 39);
       this.pose(attRig, dt, { headY: 0.15 * dir });
       this.pose(defRig, dt, {});
     } else if (t < 3.0) {
@@ -1089,7 +1089,7 @@ export class CinematicDirector {
         );
       }
       if (this.tick(cin, 'hypnoSfx', t, 0.8)) audio.sfx('hypno', { level: 0.45 });
-      camRig.orbitAround(att.x, 1.6, 0, 2.8, 1.85, (t - 1.0) * 1.3 * dir, 42, t < 1.05);
+      camRig.orbitAround(att.x, 1.6, 0, 3.9, 2.05, (t - 1.0) * 1.3 * dir, 42, t < 1.05);
       this.pose(attRig, dt, { armLX: -2.4, armLZ: -0.6, elbowL: -0.35, headX: -0.1 });
       this.pose(defRig, dt, {});
     } else if (t < 5.0) {
@@ -1124,7 +1124,7 @@ export class CinematicDirector {
       if (cin.mouthOverlay) cin.mouthOverlay.visible = Math.sin(t * 30) > 0;
       const bx = cin.brainGroup?.position.x ?? 0;
       const by = cin.brainGroup?.position.y ?? 2.6;
-      camRig.orbitAround(bx, by, -0.5, 3.1, by + 0.4, (t - 3.0) * 2.4, 44, t < 3.05);
+      camRig.orbitAround(bx, by, -0.5, 4.4, by + 0.25, (t - 3.0) * 2.4, 44, t < 3.05);
       this.pose(attRig, dt, {
         armRX: -1.8 + Math.sin(t * 14) * 0.35,
         elbowR: -0.7,
@@ -1136,17 +1136,17 @@ export class CinematicDirector {
       const cutToBrain = Math.floor((t - 5.0) * 2.5) % 2 === 1;
       if (cutToBrain && cin.brainGroup) {
         camRig.moveCinematic(
-          new THREE.Vector3(cin.brainGroup.position.x, 2.75, 2.4),
+          new THREE.Vector3(cin.brainGroup.position.x, 2.85, 3.9),
           new THREE.Vector3(cin.brainGroup.position.x, 2.55, -0.5),
           14,
           40,
         );
       } else {
         camRig.moveCinematic(
-          new THREE.Vector3(att.x + dir * 0.65, 1.85, 1.95),
-          new THREE.Vector3(att.x, 1.75, 0),
+          new THREE.Vector3(att.x + dir * 0.8, 1.95, 3.0),
+          new THREE.Vector3(att.x, 1.7, 0),
           14,
-          36,
+          37,
         );
       }
       this.once(cin, 'wave', () => {
@@ -1189,7 +1189,7 @@ export class CinematicDirector {
         fx.dome(att.x, 0.5, 0.2, 0x9d7bff, 1.5, 0.7);
         fx.light(att.x, 1.8, 0.4, 0xb98cff, 10, 0.9);
         camRig.cutTo(
-          new THREE.Vector3((att.x + def.x) * 0.5, 2.05, 6.4),
+          new THREE.Vector3((att.x + def.x) * 0.5, 2.1, 7.4),
           new THREE.Vector3((att.x + def.x) * 0.5, 1.45, 0),
           48,
         );

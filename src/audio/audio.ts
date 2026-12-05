@@ -122,11 +122,14 @@ export class AudioEngine {
     'betsy-short-circuit': 'audio/betsy-short-circuit.mp3',
     'boss-bgm': 'audio/boss-bgm.mp3',
     'fight-bgm': 'audio/fight-bgm.wav',
+    'next-season': 'audio/next-season-teaser.mp3',
   };
   private audioTrackSource: AudioBufferSourceNode | null = null;
   private audioTrackLoading: TrackName | null = null;
   private roomSend: GainNode | null = null;
   private routeDest: AudioNode | null = null;
+  private stingerSource: AudioBufferSourceNode | null = null;
+  private stingerToken = 0;
 
   constructor(settings: GameSettings) {
     this.settings = settings;
@@ -254,7 +257,7 @@ export class AudioEngine {
 
   private async decodeAllClips(): Promise<void> {
     await this.getClip('fight-bgm');
-    const rest = ['kudos', 'get-out', 'betsy-short-circuit', 'theorem', 'brainwash', 'adipoli', 'thirich-verum', 'boss-bgm'];
+    const rest = ['kudos', 'get-out', 'betsy-short-circuit', 'theorem', 'brainwash', 'adipoli', 'thirich-verum', 'boss-bgm', 'next-season'];
     for (const k of rest) {
       await new Promise((r) => setTimeout(r, 450));
       if (!this.ctx) break;
@@ -903,9 +906,44 @@ export class AudioEngine {
     return this.track;
   }
 
+  /** One-shot full-length music cue on the music bus (used for the next-season teaser). */
+  playStinger(key: string, gain = 1): void {
+    this.unlock();
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.stopStinger();
+    const token = this.stingerToken;
+    void this.getClip(key).then((buf) => {
+      if (!buf || token !== this.stingerToken || !this.ctx || !this.musicBus || this.settings.muted) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      const t = this.ctx.currentTime;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain, t + 0.45);
+      src.connect(g);
+      g.connect(this.musicBus);
+      src.start(t);
+      this.stingerSource = src;
+    });
+  }
+
+  stopStinger(): void {
+    this.stingerToken++;
+    if (!this.stingerSource) return;
+    try {
+      this.stingerSource.stop();
+    } catch {
+      // already stopped
+    }
+    this.stingerSource.disconnect();
+    this.stingerSource = null;
+  }
+
   // ------------------------------------------------------------ music
   music(name: TrackName): void {
     if (this.track === name) return;
+    this.stopStinger();
     this.track = name;
     this.step = 0;
     this.stopAudioTrack();
@@ -973,6 +1011,7 @@ export class AudioEngine {
 
   stopAll(): void {
     window.speechSynthesis?.cancel();
+    this.stopStinger();
     this.music('none');
   }
 }

@@ -129,9 +129,16 @@ export function buildCharacter(def: CharacterDef): Rig {
   } else if (def.id === 'rajan') {
     // Betsy: Silk teal & antique gold saree + maroon contrast blouse
     const sTex = sareeTexture('#11747d', '#e6b84c', '#9c1d4c');
-    topMat = mk(p.shirt, 0.56, 0.06, { bumpMap: bump, bumpScale: 0.01 });
+    topMat = mk(p.shirt, 0.78, 0.02, { bumpMap: bump, bumpScale: 0.01 });
     sleeveMat = topMat;
-    clothMat = mk(0xffffff, 0.46, 0.08, { map: sTex, bumpMap: bump, bumpScale: 0.014, side: THREE.DoubleSide });
+    // Matte silk: avoids the blown-out white sheen the old low-roughness cloth caught.
+    clothMat = mk(0xffffff, 0.86, 0.0, {
+      map: sTex,
+      bumpMap: bump,
+      bumpScale: 0.014,
+      side: THREE.DoubleSide,
+      envMapIntensity: 0.35,
+    });
     legMat = mk(0x0d5c63, 0.54, 0.06, { bumpMap: bump, bumpScale: 0.01 });
   } else if (def.id === 'sunitha') {
     // Sunitha: Blue churidar + matching blue/silver dupatta
@@ -313,6 +320,10 @@ export function buildCharacter(def: CharacterDef): Rig {
     const waistWrap = add(hips, new THREE.CylinderGeometry(0.185, 0.215, 0.26, 26), clothMat, 0, -0.02, 0);
     waistWrap.scale.z = 0.76;
 
+    // Closed lining under the pleats so the front gap reads as fabric, not the ring.
+    const skirtLining = add(hips, new THREE.CylinderGeometry(0.19, 0.232, 0.66, 26), clothMat, 0, -0.46, 0);
+    skirtLining.scale.z = 0.76;
+
     // Split wrap lower saree skirt around hips (allows wide kicks without clipping)
     const skirtBack = add(
       hips,
@@ -336,19 +347,51 @@ export function buildCharacter(def: CharacterDef): Rig {
     add(pleats, box(0.21, 0.085, 0.025), accentMat, 0, -0.69, 0.012);
     cloth.pleats = pleats;
 
-    // Diagonal torso saree drape across chest over left shoulder
-    const chestDrape = add(torso, new THREE.CylinderGeometry(0.218, 0.178, 0.54, 24, 1, true, -0.4, Math.PI * 1.15), clothMat, 0, 0.26, 0.015);
-    chestDrape.scale.z = 0.68;
-    chestDrape.rotation.z = -0.38;
+    // Closed teal lining so no gap in the drape can ever show the room through her.
+    const torsoLining = add(torso, new THREE.CylinderGeometry(0.19, 0.174, 0.5, 26), clothMat, 0, 0.33, 0);
+    torsoLining.scale.z = 0.7;
 
-    // Trailing saree pallu behind left shoulder
+    // Saree wrap over the lower midriff, hugging the waist
+    const bellyWrap = add(torso, new THREE.CylinderGeometry(0.2, 0.212, 0.28, 26, 1, true), clothMat, 0, 0.04, 0);
+    bellyWrap.scale.z = 0.74;
+
+    // Diagonal drape: right hip across the chest to the left shoulder
+    const chestBand = add(
+      torso,
+      new THREE.CylinderGeometry(0.192, 0.208, 0.2, 26, 1, true, -0.5, Math.PI * 1.35),
+      clothMat,
+      0,
+      0.31,
+      0,
+    );
+    chestBand.scale.z = 0.72;
+    chestBand.rotation.z = -0.62;
+    chestBand.rotation.x = 0.06;
+
+    // Gold zari edge running along the diagonal drape
+    const bandTrim = add(
+      torso,
+      new THREE.CylinderGeometry(0.206, 0.206, 0.03, 26, 1, true),
+      accentMat,
+      0,
+      0.31,
+      0,
+    );
+    bandTrim.scale.z = 0.72;
+    bandTrim.rotation.z = -0.62;
+
+    // Pallu over the left shoulder, falling down the back
     const pallu = new THREE.Group();
-    pallu.position.set(-0.17, 0.55, -0.07);
+    pallu.position.set(0.16, 0.58, -0.11);
     torso.add(pallu);
-    const palluCloth = add(pallu, box(0.22, 0.66, 0.022), clothMat, -0.02, -0.32, -0.04);
-    palluCloth.rotation.x = 0.16;
-    palluCloth.rotation.z = -0.08;
-    add(pallu, box(0.225, 0.075, 0.025), accentMat, -0.04, -0.62, -0.09).rotation.x = 0.16;
+    const palluFold = add(pallu, box(0.25, 0.09, 0.05), clothMat, -0.01, 0.02, -0.01);
+    palluFold.rotation.x = 0.14;
+    const palluCloth = add(pallu, box(0.26, 0.82, 0.022), clothMat, 0.02, -0.42, -0.05);
+    palluCloth.rotation.x = 0.12;
+    palluCloth.rotation.z = 0.12;
+    const palluTrim = add(pallu, box(0.27, 0.075, 0.025), accentMat, 0.05, -0.84, -0.11);
+    palluTrim.rotation.x = 0.12;
+    palluTrim.rotation.z = 0.12;
     cloth.pallu = pallu;
   } else {
     const chest = add(torso, new THREE.CylinderGeometry(chestTop, chestBot, 0.58, 24), topMat, 0, 0.29, 0);
@@ -1075,6 +1118,19 @@ export function animateRig(rig: Rig, f: Fighter, time: number, dt: number): void
         pose.legRX = 0.2;
       }
       pose.headY = -(pose.waistY + pose.torsoY) * 0.55;
+
+      // Idle life: breathing, a slow glance, and the odd toe tap.
+      const breath = Math.sin(anim * 1.9);
+      pose.torsoX += breath * 0.014;
+      pose.armLZ += breath * 0.022;
+      pose.armRZ -= breath * 0.018;
+      pose.headY += Math.sin(anim * 0.37 + f.def.id.length) * 0.15;
+      pose.headX += Math.sin(anim * 0.63) * 0.025;
+      pose.waistZ = Math.sin(anim * 0.81) * 0.018;
+      if (Math.sin(anim * 0.9 + 1.3) > 0.82) {
+        pose.footR = 0.16 + Math.sin(anim * 13) * 0.07;
+        pose.kneeR = Math.max(pose.kneeR, 0.3);
+      }
       break;
     }
 

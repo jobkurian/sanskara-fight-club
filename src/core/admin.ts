@@ -219,24 +219,39 @@ export function setupAdminPanel(
       ptsV.textContent = String(item.points ?? 0);
       ptsItem.append(ptsK, ptsV);
       if (item.status !== 'master') {
+        const adjustPoints = async (btn: HTMLButtonElement, sign: 1 | -1): Promise<void> => {
+          const label = sign > 0 ? 'add' : 'deduct';
+          const raw = window.prompt(`Enter points to ${label}:`, '2');
+          if (raw === null) return;
+          const amount = Math.trunc(Number(raw));
+          if (!Number.isFinite(amount) || amount === 0) return;
+          const delta = sign > 0 ? amount : -Math.abs(amount);
+          btn.disabled = true;
+          try {
+            await adminPost('/admin/add-points', { hash: item.hash, delta });
+            await refreshList();
+          } finally {
+            btn.disabled = false;
+          }
+        };
+
         const addPtsBtn = document.createElement('button');
         addPtsBtn.type = 'button';
         addPtsBtn.className = 'admin-btn small-btn';
         addPtsBtn.textContent = '+ POINTS';
-        addPtsBtn.addEventListener('click', async () => {
-          const raw = window.prompt('Enter points to add (can be negative to subtract):', '2');
-          if (raw === null) return;
-          const delta = Number(raw);
-          if (!Number.isFinite(delta) || delta === 0) return;
-          addPtsBtn.disabled = true;
-          try {
-            await adminPost('/admin/add-points', { hash: item.hash, delta: Math.trunc(delta) });
-            await refreshList();
-          } finally {
-            addPtsBtn.disabled = false;
-          }
+        addPtsBtn.addEventListener('click', () => {
+          void adjustPoints(addPtsBtn, 1);
         });
-        ptsItem.appendChild(addPtsBtn);
+
+        const subPtsBtn = document.createElement('button');
+        subPtsBtn.type = 'button';
+        subPtsBtn.className = 'admin-btn small-btn danger';
+        subPtsBtn.textContent = '- POINTS';
+        subPtsBtn.addEventListener('click', () => {
+          void adjustPoints(subPtsBtn, -1);
+        });
+
+        ptsItem.append(addPtsBtn, subPtsBtn);
       }
 
       detailGrid.append(usedItem, progItem, ptsItem, igItem, ipItem, locItem);

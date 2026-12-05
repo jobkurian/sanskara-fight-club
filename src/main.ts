@@ -182,9 +182,14 @@ class Game {
           this.audio.sfx('ui');
           this.ui.show('howto');
         },
+        openPause: () => {
+          if (this.state === 'fight' && !this.introActive && match2Phase(this.match) !== 'over') {
+            this.togglePause();
+          }
+        },
         openSettings: (from) => {
           this.settingsReturn = from;
-          if (from === 'pause' && this.state === 'fight') this.paused = true;
+          if (from === 'pause' && this.state === 'fight' && !this.paused) this.togglePause(true);
           this.audio.sfx('ui');
           this.ui.show('settings');
         },
@@ -359,6 +364,9 @@ class Game {
     this.paused = false;
     this.ui.show(null);
     this.audio.sfx('ui');
+    if (this.mpRole !== null) {
+      this.lobby?.sendReliable({ type: 'pause', paused: false });
+    }
   }
 
   private toggleMute(): void {
@@ -418,6 +426,8 @@ class Game {
   }
 
   private loop(): void {
+    this.input.captureKeys =
+      this.state === 'fight' && !this.paused && !this.introActive && this.ui.currentScreen === null;
     this.timer.update();
     const dt = Math.min(0.05, Math.max(0, this.timer.getDelta()));
     this.time += dt;
@@ -744,7 +754,7 @@ class Game {
         case 'ko': {
           this.audio.sfx('ko');
           this.audio.sfx('crowd');
-          this.fx.text('K.O.', 'ko-text');
+          this.fx.text(match.reason === 'time' ? 'TIME!' : 'K.O.', 'ko-text');
           this.camRig.addTrauma(1);
           this.fx.flash();
           break;
@@ -790,13 +800,27 @@ class Game {
         return;
       }
       this.state = 'result';
-      this.ui.showResult(true, `You knocked out ${getCharacter(opponentId).name}. Next fighter incoming.`, false);
+      const byTime = match.reason === 'time';
+      this.ui.showResult(
+        true,
+        byTime
+          ? `Time up! You beat ${getCharacter(opponentId).name} on health. Next fighter incoming.`
+          : `You knocked out ${getCharacter(opponentId).name}. Next fighter incoming.`,
+        false,
+      );
     } else {
       this.audio.stopCrowdCheer();
       this.audio.music('none');
       this.audio.sfx('lose');
       this.state = 'result';
-      this.ui.showResult(false, `${getCharacter(opponentId).name} knocked you out. Regroup and try again.`, false);
+      const byTime = match.reason === 'time';
+      this.ui.showResult(
+        false,
+        byTime
+          ? `Time up! ${getCharacter(opponentId).name} wins on health. Try again.`
+          : `${getCharacter(opponentId).name} knocked you out. Regroup and try again.`,
+        false,
+      );
     }
   }
 
@@ -897,6 +921,25 @@ class Game {
     }
   }
 
+  private togglePause(forcePause?: boolean): void {
+    const next = forcePause !== undefined ? forcePause : !this.paused;
+    this.paused = next;
+    if (forcePause === undefined) {
+      this.ui.show(this.paused ? 'pause' : null);
+      this.audio.sfx('ui');
+    }
+    if (this.mpRole !== null) {
+      const zero: InputState = {
+        left: false, right: false, jump: false, block: false,
+        punch: false, kick: false, super: false, dodge: false,
+      };
+      this.mpGuestInput = zero;
+      this.mpLastSentInput = '';
+      if (this.mpRole === 'guest') this.lobby?.send({ type: 'input', input: zero });
+      this.lobby?.sendReliable({ type: 'pause', paused: this.paused });
+    }
+  }
+
   // -------------------------------------------------------------- keys
   private onKey(e: KeyboardEvent): void {
     this.audio.unlock();
@@ -905,14 +948,12 @@ class Game {
     if (e.code === 'Escape') {
       if (this.ui.currentScreen === 'settings') {
         this.ui.show(this.settingsReturn);
-      } else if (this.ui.currentScreen === 'howto') {
+      } else if (this.ui.currentScreen === 'howto' || this.ui.currentScreen === 'leaderboard') {
         this.ui.show('title');
       } else if (this.state === 'select') {
         this.toTitle();
       } else if (this.state === 'fight' && !this.introActive && match2Phase(this.match) !== 'over') {
-        this.paused = !this.paused;
-        this.ui.show(this.paused ? 'pause' : null);
-        this.audio.sfx('ui');
+        this.togglePause();
       } else if (this.paused) {
         this.resume();
       }
@@ -920,17 +961,29 @@ class Game {
     }
 
     if (e.code === 'Enter') {
-      if (this.state === 'title') {
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && focused.tagName === 'BUTTON' && focused.offsetParent !== null) {
+        return; // Let native button activation run cleanly
+      }
+      const screen = this.ui.currentScreen;
+      if (screen === 'title') {
         this.openSelect();
-      } else if (this.state === 'select') {
+      } else if (screen === 'select') {
         this.startCampaign();
-      } else if (this.paused) {
+      } else if (screen === 'pause' || this.paused) {
         this.resume();
+      } else if (screen === 'result') {
+        const nextBtn = document.getElementById('btnNext');
+        const retryBtn = document.getElementById('btnRetry');
+        if (nextBtn && !nextBtn.classList.contains('hidden')) nextBtn.click();
+        else if (retryBtn && !retryBtn.classList.contains('hidden')) retryBtn.click();
+      } else if (screen === 'ending') {
+        document.getElementById('btnAgain')?.click();
       }
       return;
     }
 
-    if (this.state === 'select') {
+    if (this.state === 'select' && this.ui.currentScreen === 'select') {
       const map: Record<string, FighterId> = { Digit1: 'roy', Digit2: 'rajan', Digit3: 'sunitha', Digit4: 'valli' };
       const id = map[e.code];
       if (id) this.selectCharacter(id);
@@ -1055,7 +1108,22 @@ class Game {
         this.mpHasPeer = false;
         this.mpGuestReady = false;
         if (roomMsg) roomMsg.textContent = 'Other player disconnected.';
+        if (this.state === 'fight' || this.state === 'result') {
+          this.paused = false;
+          this.state = 'result';
+          this.audio.music('none');
+          this.ui.showResult(true, 'Other player disconnected.', true);
+          const nextBtn = document.getElementById('btnResultNext');
+          if (nextBtn) nextBtn.classList.add('hidden');
+        }
         renderLobby();
+      } else if (msg.type === 'pause' && this.mpRole !== null) {
+        this.paused = msg.paused;
+        this.ui.show(this.paused ? 'pause' : null);
+        this.mpGuestInput = {
+          left: false, right: false, jump: false, block: false,
+          punch: false, kick: false, super: false, dodge: false,
+        };
       } else if (msg.type === 'select') {
         if (this.mpRole === 'host') this.mpP2 = msg.fighterId;
         else this.mpP1 = msg.fighterId;

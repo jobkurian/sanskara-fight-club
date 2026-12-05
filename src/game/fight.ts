@@ -677,6 +677,13 @@ export class Match implements CombatContext {
       const push = (minSep - Math.abs(dx)) / 2;
       f0.x -= dir * push;
       f1.x += dir * push;
+      f0.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, f0.x));
+      f1.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, f1.x));
+      const rem = minSep - Math.abs(f1.x - f0.x);
+      if (rem > 0.001) {
+        if (Math.abs(f0.x) >= ARENA_HALF - 0.001) f1.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, f0.x + dir * minSep));
+        else if (Math.abs(f1.x) >= ARENA_HALF - 0.001) f0.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, f1.x - dir * minSep));
+      }
     }
 
     if (f0.hp <= 0 || f1.hp <= 0) {

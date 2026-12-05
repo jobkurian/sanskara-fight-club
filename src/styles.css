@@ -709,8 +709,47 @@ kbd {
 
 @media (max-width: 720px) {
   .roster { gap: 8px; }
-  #hud { padding: 8px; }
-  .fighter-hud { width: 44vw; }
+  #hud {
+    padding: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+  }
+  .fighter-hud { width: auto; min-width: 0; }
+  .name-row { font-size: 12px; gap: 5px; max-width: 100%; }
+  .name-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .kz-text { font-size: 10px; }
+}
+
+@media (max-width: 460px) {
+  .hud-portrait { display: none; }
+}
+
+@media (max-width: 340px) {
+  .touch-btn { width: 46px; height: 46px; font-size: 12px; }
+  .touch-actions { grid-template-columns: repeat(2, 54px); gap: 6px; }
+  .touch-btn.act { width: 54px; height: 46px; font-size: 11px; }
+}
+
+@media (max-height: 780px) and (min-width: 761px) {
+  .roster { grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(980px, 96vw); gap: 10px; }
+  .card-portrait { aspect-ratio: auto; height: clamp(110px, 24vh, 210px); }
+}
+
+@media (max-height: 520px) {
+  #disclaimer { padding: 10px 14px; }
+  .disclaimer-logo { width: clamp(64px, 16vh, 120px); margin-bottom: 4px; }
+  .disclaimer-rule { margin: 6px 0 10px; }
+  .disclaimer-card p { margin-bottom: 8px; font-size: 12.5px; }
+  #title .logo { max-height: 36vh; width: auto; }
+  .kicker, .hint { display: none; }
+  .roster { grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(98vw, 920px); gap: 8px; }
+  .card-portrait { aspect-ratio: auto; height: clamp(68px, 26vh, 130px); }
+  .card-body { padding: 6px 8px; }
+  .card-name { font-size: 12px; }
+  .card-tag, .card-move { display: none; }
+  .select-actions { position: sticky; bottom: 0; background: rgba(20, 15, 16, 0.88); padding: 6px 12px; border-radius: 10px; }
 }
 
 /* ---------------- access gate ---------------- */
@@ -933,6 +972,7 @@ kbd {
 
 @media (pointer: coarse), (hover: none) {
   .touch-controls { display: flex; }
+  .btn-hud-menu { min-width: 44px; min-height: 44px; font-size: 20px; display: flex; align-items: center; justify-content: center; }
 }
 
 /* ---------------- 1v1 online lobby ---------------- */

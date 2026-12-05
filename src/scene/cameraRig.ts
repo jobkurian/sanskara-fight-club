@@ -38,13 +38,19 @@ export class CameraRig {
   fightView(midX: number, spread: number, jumping: number, heavyBias = 0): void {
     const pull = Math.min(2.4, Math.max(0, spread - 1.8) * 0.34);
     const pushIn = heavyBias * 0.55;
+    const baseZ = Math.max(5.6, 7.6 + pull - pushIn);
+    const tanHalfV = Math.tan((44 * Math.PI) / 360);
+    const tanHalfH = tanHalfV * Math.max(0.35, this.camera.aspect);
+    const fitZ = (spread * 0.5 + 1.85) / tanHalfH;
+    const z = Math.min(18.5, Math.max(baseZ, fitZ));
+    const narrow = this.camera.aspect < 1.05;
     this.targetPos.set(
-      THREE.MathUtils.clamp(midX * 0.44, -2.6, 2.6),
-      Math.max(2.35, 3.15 + jumping * 0.36 - heavyBias * 0.32),
-      Math.max(5.6, 7.6 + pull - pushIn),
+      THREE.MathUtils.clamp(midX * (narrow ? 0.92 : 0.44), -3.2, 3.2),
+      Math.max(2.35, 3.15 + jumping * 0.36 - heavyBias * 0.32 + Math.max(0, z - 10) * 0.14),
+      z,
     );
     this.targetLook.set(
-      THREE.MathUtils.clamp(midX * 0.56, -3.0, 3.0),
+      THREE.MathUtils.clamp(midX * (narrow ? 0.95 : 0.56), -3.2, 3.2),
       1.38 + jumping * 0.22,
       0,
     );

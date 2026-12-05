@@ -46,6 +46,7 @@ export type LobbyMessage =
   | { type: 'input'; input: InputState }
   | { type: 'state'; snapshot: MatchSnapshot }
   | { type: 'events'; events: MatchEvent[]; f0x: number; f1x: number }
+  | { type: 'pause'; paused: boolean }
   | { type: 'rematch' }
   | { type: 'rtc-offer'; sdp: RTCSessionDescriptionInit }
   | { type: 'rtc-answer'; sdp: RTCSessionDescriptionInit }
